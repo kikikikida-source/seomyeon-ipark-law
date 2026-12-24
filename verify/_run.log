@@ -1,0 +1,323 @@
+GO_WAIT_FAIL http://127.0.0.1:44821/?case=p-2013do14777 current http://127.0.0.1:44821/?case=p-2013do14777 errors []
+{
+ "home_lawcards": 5,
+ "home_cta": 1,
+ "search_ltf": {
+  "arts": 8,
+  "chks": 12,
+  "faq": 3
+ },
+ "jumpcard": 1,
+ "jumpcard_detail": "공동주택관리법 · 제29조",
+ "faq_items": 52,
+ "bylaw_arts": 106,
+ "b20_after_jump_scroll": 124,
+ "detail_b20_title": "동별 대표자 등의 해임 등",
+ "b20_reflinks": 6,
+ "reflink_nav": {
+  "from": "b20",
+  "to": "d13",
+  "title": "동별 대표자의 임기 등"
+ },
+ "b20_related_checks": 3,
+ "back_to_bylaw_visible": true,
+ "laws_all_arts": 376,
+ "laws_l": 104,
+ "laws_d": 124,
+ "laws_j": 106,
+ "laws_g": 42,
+ "detail_l29_title": "장기수선계획",
+ "checks_cards": 53,
+ "checks_verdict_filter": 16,
+ "check_open_body": 1,
+ "check_analysis_l4": 4,
+ "check_refchips": 3,
+ "prec_cards": 37,
+ "prec_open_body": 1,
+ "case_to_check_seg": 1,
+ "review": [
+  {
+   "sample": 1,
+   "findings": 5,
+   "potential": 4,
+   "nums": "2\n위배 위험\n2\n절차 보완\n0\n법 우선·조건부\n5\n주의·쟁점",
+   "lead": "입력하신 자료에서 5건의 유의 항목이 감지되었습니다. 판정 배지와 근거 문장을 보고 실제 안건과 대조하세요.",
+   "refchips": 25,
+   "verdicts": [
+    "위배 위험",
+    "위배 위험",
+    "절차 보완",
+    "절차 보완",
+    "적합 주의"
+   ],
+   "fold_blocks": 4,
+   "fold_precs": 3,
+   "fold_law_bullets": 4,
+   "refchip_nav": "제8장 관리비 등 · 제58조",
+   "back_to_review": true,
+   "result_preserved": 5
+  },
+  {
+   "sample": 2,
+   "findings": 3,
+   "potential": 5,
+   "nums": "0\n위배 위험\n1\n절차 보완\n1\n법 우선·조건부\n6\n주의·쟁점",
+   "lead": "입력하신 자료에서 3건의 유의 항목이 감지되었습니다. 판정 배지와 근거 문장을 보고 실제 안건과 대조하세요.",
+   "refchips": 14,
+   "verdicts": [
+    "법 우선",
+    "절차 보완",
+    "적합 주의"
+   ]
+  },
+  {
+   "sample": 3,
+   "findings": 3,
+   "potential": 6,
+   "nums": "0\n위배 위험\n1\n절차 보완\n1\n법 우선·조건부\n7\n주의·쟁점",
+   "lead": "입력하신 자료에서 3건의 유의 항목이 감지되었습니다. 판정 배지와 근거 문장을 보고 실제 안건과 대조하세요.",
+   "refchips": 11,
+   "verdicts": [
+    "법 우선",
+    "절차 보완",
+    "적합 주의"
+   ]
+  }
+ ],
+ "theme_dark": "dark",
+ "deeplink_doc": "장기수선충당금의 집행 및 공개",
+ "deeplink_chk": {
+  "open": 1,
+  "id": "chk-rep-dismiss"
+ },
+ "deeplink_case": {
+  "open": 1
+ },
+ "deeplink_tab": true,
+ "metrics": [
+  {
+   "label": "390 home light",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 bylaw",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 detail b20",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 laws l",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 laws d",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 laws j",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 laws g",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 checks",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 prec open",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 review empty",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 review result",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "390 home dark search",
+   "overflow": {
+    "docSw": 390,
+    "bodySw": 390,
+    "vw": 390,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "360 home light",
+   "overflow": {
+    "docSw": 360,
+    "bodySw": 360,
+    "vw": 360,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "360 prec",
+   "overflow": {
+    "docSw": 360,
+    "bodySw": 360,
+    "vw": 360,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "360 review result",
+   "overflow": {
+    "docSw": 360,
+    "bodySw": 360,
+    "vw": 360,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "360 bylaw",
+   "overflow": {
+    "docSw": 360,
+    "bodySw": 360,
+    "vw": 360,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  },
+  {
+   "label": "360 home dark",
+   "overflow": {
+    "docSw": 360,
+    "bodySw": 360,
+    "vw": 360,
+    "bad": false
+   },
+   "smallFontN": 0,
+   "smallTapN": 0,
+   "smallFonts": [],
+   "smallTaps": []
+  }
+ ],
+ "pageerrors": [],
+ "issues": []
+}
+ISSUES: 0 PAGEERRORS: 0
