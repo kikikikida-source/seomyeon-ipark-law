@@ -1,0 +1,114 @@
+{
+ "logo_light": {
+  "src": "http://127.0.0.1:42355/assets/ipark-logo.png?v=3",
+  "complete": true,
+  "nw": 256,
+  "nh": 256,
+  "w": 29,
+  "h": 29,
+  "radius": "9px",
+  "overflow": "hidden",
+  "padding": "1px",
+  "bg": "rgb(255, 255, 255)",
+  "shadow": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px, rgba(8, 36, 110, 0.16) 0px 1px 2px 0px",
+  "tile": {
+   "w": 52,
+   "h": 52,
+   "radius": "16px"
+  }
+ },
+ "radius_ratio": {
+  "logo": 0.3103,
+  "category_tile": 0.3077
+ },
+ "overflow_light": {
+  "sw": 390,
+  "vw": 390
+ },
+ "logo_rect": {
+  "x": 14,
+  "y": 13.5,
+  "w": 29,
+  "h": 29,
+  "hdrBg": "rgba(242, 242, 247, 0.7)"
+ },
+ "logo_pixels_light": {
+  "corner_tl": [
+   238,
+   243,
+   249
+  ],
+  "corner_br": [
+   237,
+   242,
+   249
+  ],
+  "edge_mid_left": [
+   255,
+   255,
+   255
+  ],
+  "edge_mid_top": [
+   255,
+   255,
+   255
+  ],
+  "center": [
+   255,
+   255,
+   255
+  ]
+ },
+ "theme": "dark",
+ "logo_dark": {
+  "src": "http://127.0.0.1:42355/assets/ipark-logo.png?v=3",
+  "complete": true,
+  "nw": 256,
+  "nh": 256,
+  "w": 29,
+  "h": 29,
+  "radius": "9px",
+  "overflow": "hidden",
+  "padding": "1px",
+  "bg": "rgb(255, 255, 255)",
+  "shadow": "rgba(255, 255, 255, 0.12) 0px 0px 0px 1px, rgba(0, 0, 0, 0.55) 0px 1px 2px 0px",
+  "tile": {
+   "w": 52,
+   "h": 52,
+   "radius": "16px"
+  }
+ },
+ "overflow_dark": {
+  "sw": 390,
+  "vw": 390
+ },
+ "logo_pixels_dark": {
+  "corner_tl": [
+   0,
+   9,
+   32
+  ],
+  "corner_br": [
+   1,
+   10,
+   31
+  ],
+  "edge_mid_left": [
+   255,
+   255,
+   255
+  ],
+  "edge_mid_top": [
+   255,
+   255,
+   255
+  ],
+  "center": [
+   255,
+   255,
+   255
+  ]
+ },
+ "pageerrors": [],
+ "issues": []
+}
