@@ -60,9 +60,39 @@
     raw.forEach(function (t) { if (out.indexOf(t) === -1) out.push(t); });
     return out.slice(0, 6);
   }
+  /* ── 초성(자음) 검색 유틸 ───────────────────── */
+  var CHOSUNG = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+  function toChosung(str) {
+    var s = String(str == null ? '' : str), out = '';
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c >= 0xAC00 && c <= 0xD7A3) out += CHOSUNG[Math.floor((c - 0xAC00) / 588)];
+      else out += s.charAt(i);
+    }
+    return out;
+  }
+  function isChosungQuery(q) {
+    var c = String(q == null ? '' : q).replace(/\s+/g, '');
+    return c.length > 0 && /^[\u3131-\u314E]+$/.test(c);
+  }
+  function allChosungTerms(terms) {
+    if (!terms || !terms.length) return false;
+    for (var i = 0; i < terms.length; i++) if (!isChosungQuery(terms[i])) return false;
+    return true;
+  }
+  function choNorm(str) {
+    var raw = String(str == null ? '' : str).toLowerCase();
+    var cho = toChosung(raw), s = '', map = [];
+    for (var i = 0; i < cho.length; i++) {
+      if (/\s/.test(cho.charAt(i))) continue;
+      s += cho.charAt(i); map.push(i);
+    }
+    return { s: s, map: map, raw: raw };
+  }
   function hl(raw, terms) {
     raw = String(raw == null ? '' : raw);
     if (!terms || !terms.length) return esc(raw);
+    if (allChosungTerms(terms)) return choHl(raw, terms);
     var re = new RegExp('(' + terms.slice().sort(function (a, b) { return b.length - a.length; }).map(reEsc).join('|') + ')', 'gi');
     var out = '', last = 0, m;
     while ((m = re.exec(raw))) {
@@ -72,11 +102,23 @@
     }
     return out + esc(raw.slice(last));
   }
+  function choHl(raw, terms) {
+    raw = String(raw == null ? '' : raw);
+    var cq = terms.join('').replace(/\s+/g, '');
+    if (!cq) return esc(raw);
+    var n = choNorm(raw), out = '', last = 0, from = 0, p;
+    while ((p = n.s.indexOf(cq, from)) !== -1) {
+      var a = n.map[p], b = n.map[p + cq.length - 1] + 1;
+      out += esc(raw.slice(last, a)) + '<mark>' + esc(raw.slice(a, b)) + '</mark>';
+      last = b; from = p + cq.length;
+    }
+    return out + esc(raw.slice(last));
+  }
   function matchAll(hay, terms) { for (var i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) === -1) return false; return true; }
   function chapNum(s) { var m = String(s || '').match(/제\s*(\d+)\s*장/); return m ? +m[1] : (String(s) === '부칙' ? 999 : 998); }
   function clipTx(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? (s.slice(0, n - 1).trim() + '…') : s; }
   function firstSent(s) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); var m = s.match(/^(.+?[.!?。])(?:\s|$)/); return m ? m[1] : s; }
-  function prettyNo(t) { t = String(t); return t.indexOf('의') !== -1 ? ('제' + t.replace('의', '조의') + '조') : ('제' + t + '조'); }
+  function prettyNo(t) { t = String(t); return t.indexOf('의') !== -1 ? ('제' + t.replace('의', '조의')) : ('제' + t + '조'); }
   function docNoText(it) { return it.p === 'ba' ? ('부칙 ' + prettyNo(it.t)) : prettyNo(it.t); }
   function docLabel(it) { return (it.p === 'ba' ? '관리규약 부칙' : DOCS[it.p].short) + ' ' + docNoText(it); }
   function numVal(it) { var m = String(it.t).match(/^(\d+)(?:의(\d+))?$/); return m ? (+m[1]) * 100 + (m[2] ? +m[2] : 0) : 99999; }
@@ -84,6 +126,38 @@
     var s = String(no).replace(/^(영|조례|지침|지)\s*/, '').replace(/^제\s*/, '').replace(/조/g, '').replace(/\s+/g, '');
     var m = s.match(/^(\d+)(?:의(\d+))?$/);
     return m ? (m[1] + (m[2] ? '의' + m[2] : '')) : s;
+  }
+
+  /* ── 초성 색인 ────────────────────────────────── */
+  var CHO_CACHE = {};
+  function choFields(it) {
+    var c = CHO_CACHE[it.key];
+    if (c) return c;
+    var a = it.a;
+    c = {
+      title: choNorm(a.title || '').s,
+      kw: choNorm(a.kw || '').s,
+      chapter: choNorm(a.chapter || '').s,
+      text: choNorm(a.text || '')
+    };
+    CHO_CACHE[it.key] = c; return c;
+  }
+  function choScore(it, cq) {
+    var c = choFields(it);
+    if (c.title.indexOf(cq) !== -1) return 12;
+    if (c.kw.indexOf(cq) !== -1) return 8;
+    if (c.chapter.indexOf(cq) !== -1) return 5;
+    if (c.text.s.indexOf(cq) !== -1) return 2;
+    return -1;
+  }
+  function choBodySnip(it, cq) {
+    var c = choFields(it), p = c.text.s.indexOf(cq);
+    if (p === -1) return { hit: false, raw: clipTx(it.a.summary || firstSent(it.a.text), 90) };
+    var raw = String(it.a.text || '');
+    var a = c.text.map[p], b = c.text.map[p + cq.length - 1] + 1;
+    var st = Math.max(0, a - 26), en = Math.min(raw.length, b + 64);
+    var snip = (st > 0 ? '…' : '') + raw.slice(st, en).replace(/\s+/g, ' ') + (en < raw.length ? '…' : '');
+    return { hit: true, raw: snip };
   }
 
   function toast(msg) {
@@ -110,7 +184,7 @@
 
   /* ── 데이터 색인 ──────────────────────────────── */
   function indexData(d) {
-    DATA = d; BY = {}; CHECK_BY_ID = {}; PREC_BY_ID = {}; CHECK_BY_DOC = {}; PREC_BY_CHECK = {};
+    DATA = d; BY = {}; CHECK_BY_ID = {}; PREC_BY_ID = {}; CHECK_BY_DOC = {}; PREC_BY_CHECK = {}; CHO_CACHE = {};
     LISTS = { b: [], l: [], d: [], j: [], g: [] };
     (d.bylaw || []).forEach(function (a) {
       var it = { key: 'b' + tok(a.no), p: 'b', a: a, t: tok(a.no) };
@@ -338,11 +412,17 @@
   function snippetFor(it, terms) {
     var a = it.a;
     if (terms && terms.length) {
-      var t = (a.text || '').replace(/\s+/g, ' ');
-      var lower = t.toLowerCase();
-      for (var i = 0; i < terms.length; i++) {
-        var p = lower.indexOf(terms[i]);
-        if (p !== -1) return (p > 24 ? '…' : '') + t.slice(Math.max(0, p - 24), p + 80) + '…';
+      if (allChosungTerms(terms)) {
+        var cq0 = terms.join('').replace(/\s+/g, '');
+        var bs = choBodySnip(it, cq0);
+        if (bs.hit) return bs.raw;
+      } else {
+        var t = (a.text || '').replace(/\s+/g, ' ');
+        var lower = t.toLowerCase();
+        for (var i = 0; i < terms.length; i++) {
+          var p = lower.indexOf(terms[i]);
+          if (p !== -1) return (p > 24 ? '…' : '') + t.slice(Math.max(0, p - 24), p + 80) + '…';
+        }
       }
     }
     return clipTx(a.summary || firstSent(a.text), 96);
@@ -556,10 +636,19 @@
   }
   function searchHtml(q) {
     var terms = termsOf(q), ql = q.toLowerCase();
+    var isCho = allChosungTerms(terms), cq = isCho ? terms.join('').replace(/\s+/g, '') : '';
     var h = '<div class="search-filterbar" id="searchFilterbar"><div class="chiprow" role="group" aria-label="검색 유형">';
     var types = [['all', '전체'], ['b', '관리규약'], ['law', '법령'], ['chk', '대조 체크'], ['case', '판례'], ['faq', 'FAQ']];
     var counts = { all: 0, b: 0, law: 0, chk: 0, case: 0, faq: 0 };
-    var arts = ALL_LIST.filter(function (it) { return matchAll(artHay(it), terms); });
+    var arts = [];
+    if (isCho) {
+      var scored = [];
+      ALL_LIST.forEach(function (it) { var sc = choScore(it, cq); if (sc >= 0) scored.push({ it: it, sc: sc }); });
+      scored.sort(function (a, b) { return (b.sc - a.sc) || (numVal(a.it) - numVal(b.it)); });
+      arts = scored.map(function (x) { return x.it; });
+    } else {
+      arts = ALL_LIST.filter(function (it) { return matchAll(artHay(it), terms); });
+    }
     counts.all = arts.length; arts.forEach(function (it) { if (it.p === 'b') counts.b++; else counts.law++; });
     var chks = (DATA.checks || []).filter(function (c) { return matchAll(((c.title || '') + ' ' + (c.q || '') + ' ' + (c.summary || '') + ' ' + (c.cat || '')).toLowerCase(), terms); });
     var cases = (DATA.precedents || []).filter(function (p) { return matchAll(((p.caseNo || '') + ' ' + (p.title || '') + ' ' + (p.holding || '') + ' ' + (p.point || '') + ' ' + (p.tags || []).join(' ')).toLowerCase(), terms); });
@@ -592,7 +681,7 @@
       h += '<div class="sec-title"><span>자주 묻는 질문</span><span class="sec-sub">' + faqs.length + '건</span></div><div class="qc-list">' + faqs.slice(0, 20).map(faqItemHtml).join('') + '</div>';
     }
     if (!arts.length && !chks.length && !cases.length && !faqs.length) {
-      h += '<div class="empty">‘' + esc(q) + '’에 해당하는 조문·체크·판례·FAQ가 없어요.<br>예: 장기수선충당금, 해임, 회의록, 공동주택관리법 29조</div>';
+      h += '<div class="empty">‘' + esc(q) + '’에 해당하는 조문·체크·판례·FAQ가 없어요.<br>예: 장기수선충당금, ㅈㄱㅅㅅ, 해임, 회의록, 공동주택관리법 29조</div>';
     }
     return h;
   }
@@ -1407,12 +1496,22 @@
 
   /* ── 조문 바로가기 시트 ───────────────────────── */
   var jumpLastFocus = null;
+  var jumpKind = null;
+  var jumpTopKey = '';
   function jumpTitle(kind) { return kind === 'b' ? '관리규약' : kind === 'l' ? '공동주택관리법' : kind === 'd' ? '시행령' : kind === 'j' ? '부산시 준칙' : '선정지침'; }
   function jumpSheetHtml(kind) {
     var pool = LISTS[kind] || [];
     var grab = '<div class="sheet-grab" aria-hidden="true"></div>';
     var close = '<button type="button" class="sheet-close" data-jump-close aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 6.6l10.8 10.8M17.4 6.6L6.6 17.4"/></svg></button>';
-    var h = grab + '<div class="sheet-head"><h2 id="jumpSheetTitle">조문 바로가기 · ' + jumpTitle(kind) + '</h2>' + close + '</div><p class="sheet-lead">' + pool.length + '조 · ' + (kind === 'b' || kind === 'j' ? '장 목록이나 조 번호' : '번호 구간이나 조 번호') + '로 바로 이동하세요.</p>';
+    var h = grab + '<div class="sheet-head"><h2 id="jumpSheetTitle">조문 바로가기 · ' + jumpTitle(kind) + '</h2>' + close + '</div>' +
+      '<p class="sheet-lead">' + pool.length + '조 · 초성·키워드·조문 번호로 바로 찾으세요.</p>' +
+      '<div class="jump-search">' +
+        '<svg class="jq-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.9" cy="10.9" r="6.4"/><path d="M15.7 15.7L20.2 20.2"/></svg>' +
+        '<input type="search" class="jump-q" id="jumpQ" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="초성(ㅈㄱㅅㅅ)·키워드·조문 번호 검색" aria-label="조문 검색">' +
+        '<button type="button" class="jq-clear" id="jumpQClear" data-jump-qclear aria-label="검색어 지우기" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 6.6l10.8 10.8M17.4 6.6L6.6 17.4"/></svg></button>' +
+      '</div>' +
+      '<div id="jumpResults" class="jump-results" hidden></div>' +
+      '<div id="jumpQuick">';
     if (kind === 'b' || kind === 'j') {
       var chapters = kind === 'b' ? CHAPTERS : J_CHAPTERS;
       h += '<div class="jump-sec">장 목록</div><div class="jump-list">' + chapters.map(function (c) {
@@ -1431,18 +1530,116 @@
       h += '</div>';
     }
     h += '<div class="jump-sec">조문 번호로 바로 이동</div><div class="jump-go"><input type="text" class="jump-input" id="jumpNo" inputmode="text" autocomplete="off" spellcheck="false" placeholder="번호 (예: 45 또는 45의2)" aria-label="조문 번호"><button type="button" class="jump-go-btn" data-jump-no data-jump-kind="' + kind + '">이동</button></div>';
+    h += '</div>';
     return h;
+  }
+  function jumpEmptyHtml(msg) { return '<div class="empty jump-empty">검색 결과가 없어요<br><span>' + msg + '</span></div>'; }
+  function jumpRowHtml(it, o) {
+    o = o || {};
+    var a = it.a;
+    var no = docNoText(it) + (a.chapter ? ' · ' + a.chapter : '');
+    var badge = it.p === 'ba' ? 'b-c' : DOCS[it.p].badge;
+    var lab = it.p === 'ba' ? '부칙' : DOCS[it.p].short;
+    return '<button type="button" class="jres" data-jump-doc="' + esc(it.key) + '">' +
+      '<span class="jres-top"><span class="badge ' + badge + '">' + esc(lab) + '</span><span class="jres-no">' + esc(no) + '</span>' + (o.tag ? '<span class="jres-tag">' + esc(o.tag) + '</span>' : '') + '</span>' +
+      '<span class="jres-title">' + (o.titleHtml != null ? o.titleHtml : esc(a.title || '')) + '</span>' +
+      '<span class="jres-snip">' + (o.snipHtml != null ? o.snipHtml : esc(clipTx(a.summary || firstSent(a.text), 90))) + '</span>' +
+      '</button>';
+  }
+  function kwRank(it, terms) {
+    var a = it.a;
+    if (!matchAll(artHay(it), terms)) return -1;
+    var title = (a.title || '').toLowerCase(), kw = (a.kw || '').toLowerCase(), ch = (a.chapter || '').toLowerCase(),
+        no = ((a.no || '') + ' ' + (a.label || '')).toLowerCase(), sum = (a.summary || '').toLowerCase(), txt = (a.text || '').toLowerCase(), sc = 0;
+    for (var i = 0; i < terms.length; i++) {
+      var t = terms[i];
+      if (title.indexOf(t) !== -1) sc += 12;
+      if (kw.indexOf(t) !== -1) sc += 8;
+      if (ch.indexOf(t) !== -1) sc += 4;
+      if (no.indexOf(t) !== -1) sc += 4;
+      if (sum.indexOf(t) !== -1) sc += 2;
+      if (txt.indexOf(t) !== -1) sc += 1;
+    }
+    return sc;
+  }
+  function jumpResultsHtml(kind, s) {
+    var pool = LISTS[kind] || [], out = '';
+    jumpTopKey = '';
+    var numT = parseJumpNo(s);
+    if (numT) {
+      var hits = [];
+      pool.forEach(function (it) {
+        if (it.t === numT) hits.push({ it: it, rank: 20 });
+        else if (numT.indexOf('의') === -1 && String(it.t).indexOf(numT + '의') === 0) hits.push({ it: it, rank: 10 });
+      });
+      if (!hits.length) return jumpEmptyHtml('‘' + esc(prettyNo(numT)) + '’ 조문이 ' + esc(jumpTitle(kind)) + '에 없어요.');
+      jumpTopKey = hits[0].it.key;
+      var numHtml = '<div class="jump-count">조문 번호 <b>' + esc(prettyNo(numT)) + '</b> <span class="jump-count-sub">' + hits.length + '건</span></div><div class="jump-reslist">' +
+        hits.map(function (h) { return jumpRowHtml(h.it, { tag: h.rank === 20 ? '번호 일치' : '' }); }).join('') + '</div>';
+      return numHtml;
+    }
+    var terms = termsOf(s);
+    if (!terms.length) return '';
+    if (isChosungQuery(s)) {
+      var cq = terms.join('').replace(/\s+/g, '');
+      var titled = [], body = [];
+      pool.forEach(function (it) {
+        var sc = choScore(it, cq);
+        if (sc >= 5) titled.push({ it: it, sc: sc });
+        else if (sc === 2) body.push({ it: it, sc: sc });
+      });
+      var isBody = !titled.length;
+      var picks = titled.length ? titled : body;
+      picks.sort(function (a, b) { return (b.sc - a.sc) || (numVal(a.it) - numVal(b.it)); });
+      if (!picks.length) return jumpEmptyHtml('‘' + esc(s) + '’에 해당하는 조문이 없어요.<br>초성은 자음만으로 찾을 수 있어요. 예: ㅈㄱㅅㅅ → 장기수선충당금');
+      jumpTopKey = picks[0].it.key;
+      out += '<div class="jump-count">초성 ‘<b>' + esc(s) + '</b>’ 결과 <b>' + picks.length + '</b>건' + (isBody ? '<span class="jump-count-sub">제목 일치 없음 · 본문에서 찾음</span>' : '') + '</div>';
+      out += '<div class="jump-reslist">' + picks.slice(0, 40).map(function (r) {
+        var a = r.it.a;
+        var tag = isBody ? '본문' : (r.sc < 12 ? (r.sc >= 8 ? '핵심어' : '장 제목') : '');
+        var snipHtml = isBody ? choHl(choBodySnip(r.it, cq).raw, terms) : choHl(clipTx(a.summary || firstSent(a.text), 90), terms);
+        return jumpRowHtml(r.it, { tag: tag, titleHtml: choHl(a.title || '', terms), snipHtml: snipHtml });
+      }).join('') + '</div>';
+      if (picks.length > 40) out += '<p class="note-line">상위 40건만 보여요. 초성을 더 입력해 보세요.</p>';
+      return out;
+    }
+    var kw = [];
+    pool.forEach(function (it) { var sc = kwRank(it, terms); if (sc > 0) kw.push({ it: it, sc: sc }); });
+    kw.sort(function (a, b) { return (b.sc - a.sc) || (numVal(a.it) - numVal(b.it)); });
+    if (!kw.length) return jumpEmptyHtml('‘' + esc(s) + '’에 해당하는 조문이 없어요.<br>예: 장기수선, 해임, 회계감사, ㅈㄱㅅㅅ');
+    jumpTopKey = kw[0].it.key;
+    out += '<div class="jump-count">키워드 ‘<b>' + esc(s) + '</b>’ 결과 <b>' + kw.length + '</b>건</div>';
+    out += '<div class="jump-reslist">' + kw.slice(0, 40).map(function (r) {
+      return jumpRowHtml(r.it, { titleHtml: hl(r.it.a.title || '', terms), snipHtml: hl(snippetFor(r.it, terms), terms) });
+    }).join('') + '</div>';
+    if (kw.length > 40) out += '<p class="note-line">상위 40건만 보여요. 검색어를 더 구체적으로 입력해 보세요.</p>';
+    return out;
+  }
+  function jumpSetQuery(val) {
+    var kind = jumpKind; if (!kind) return;
+    var q = String(val == null ? '' : val), s = q.trim();
+    var resEl = D.getElementById('jumpResults'), quickEl = D.getElementById('jumpQuick'), clr = D.getElementById('jumpQClear');
+    if (clr) clr.hidden = !q;
+    if (!resEl || !quickEl) return;
+    if (!s) { resEl.hidden = true; resEl.innerHTML = ''; quickEl.hidden = false; jumpTopKey = ''; return; }
+    quickEl.hidden = true; resEl.hidden = false;
+    resEl.innerHTML = jumpResultsHtml(kind, s);
   }
   function openJumpSheet(kind) {
     if (!LISTS[kind]) return;
     var el = D.getElementById('jumpSheet'); if (!el) return;
     jumpLastFocus = D.activeElement;
+    jumpKind = kind;
     var dlg = el.querySelector('.sheet'); if (!dlg) return;
     dlg.innerHTML = jumpSheetHtml(kind);
     el.hidden = false; void el.offsetWidth; el.classList.add('open'); D.documentElement.classList.add('sheet-open');
     try { dlg.focus({ preventScroll: true }); } catch (e) {}
     var inp = D.getElementById('jumpNo');
     if (inp) inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); jumpByInput(kind); } });
+    var q = D.getElementById('jumpQ');
+    if (q) q.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); if (jumpTopKey && BY[jumpTopKey]) doJumpDoc(jumpTopKey); }
+    });
   }
   function closeJumpSheet() {
     var el = D.getElementById('jumpSheet'); if (!el || el.hidden) return;
@@ -1453,7 +1650,8 @@
     if (lf && lf.focus && D.contains(lf)) { try { lf.focus({ preventScroll: true }); } catch (e) {} }
   }
   function parseJumpNo(raw) {
-    var s = String(raw || '').replace(/\s+/g, '').replace(/^제/, '').replace(/^(\d+)조의(\d+)$/, '$1의$2').replace(/조$/, '');
+    var s = String(raw || '').replace(/\s+/g, '').replace(/^제/, '');
+    s = s.replace(/^(\d+)(?:조의|-|의)(\d+)$/, '$1의$2').replace(/조$/, '');
     var m = s.match(/^(\d+)(?:의(\d+))?$/); if (!m) return '';
     return m[2] ? (m[1] + '의' + m[2]) : m[1];
   }
@@ -1525,6 +1723,7 @@
       if ((el = t.closest('.dbtn[data-tab]'))) { switchTab(el.getAttribute('data-tab')); return; }
       if ((el = t.closest('[data-jump-open]'))) { openJumpSheet(el.getAttribute('data-jump-open')); return; }
       if ((el = t.closest('[data-jump-close]'))) { closeJumpSheet(); return; }
+      if ((el = t.closest('[data-jump-qclear]'))) { var jq0 = D.getElementById('jumpQ'); if (jq0) { jq0.value = ''; jq0.focus(); } jumpSetQuery(''); return; }
       if ((el = t.closest('[data-jump-ch]'))) { doJumpChapter(el.getAttribute('data-jump-kind'), el.getAttribute('data-jump-ch')); return; }
       if ((el = t.closest('[data-jump-doc]'))) { doJumpDoc(el.getAttribute('data-jump-doc')); return; }
       if ((el = t.closest('[data-jump-no]'))) { jumpByInput(el.getAttribute('data-jump-kind')); return; }
@@ -1634,6 +1833,7 @@
     D.addEventListener('input', function (e) {
       var t = e.target; if (!t) return;
       if (t.id === 'q') { applySearchValue(t.value); return; }
+      if (t.id === 'jumpQ') { jumpSetQuery(t.value); return; }
       if (t.id === 'faqQ') { S.faqQ = t.value; applyFaqFilter(); return; }
       if (t.id === 'reviewText') { S.review.text = t.value; var m = D.querySelector('.rv-meta'); if (m) m.textContent = (t.value ? t.value.length.toLocaleString() + '자 입력됨' : '입력된 내용 없음'); return; }
       if (t.hasAttribute && t.hasAttribute('data-bmemo')) { setBmMemo(t.getAttribute('data-bmemo'), t.value); return; }

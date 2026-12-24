@@ -1682,13 +1682,106 @@ html[data-fs="2"] .fsbtn .ga { font-size: 16px; }
 }
 .jump-go-btn:active { opacity: .85; transform: scale(.98); }
 
+/* 조문 바로가기 — 초성·키워드·번호 검색 */
+.jump-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 3px 0 14px;
+  border: 0.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface2);
+  transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.jump-search:focus-within {
+  background: var(--surface);
+  border-color: rgba(0, 122, 255, 0.42);
+  box-shadow: 0 0 0 3.5px var(--accent-soft);
+}
+.jump-search .jq-ic { width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: var(--ink3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.jump-q {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 46px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -.015em;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.jump-q::placeholder { color: var(--ink3); font-weight: 400; font-size: 14px; letter-spacing: -.02em; opacity: 1; }
+.jump-q::-webkit-search-cancel-button { display: none; }
+.jq-clear {
+  flex: 0 0 44px;
+  width: 44px; height: 44px;
+  min-width: 44px; min-height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.jq-clear[hidden] { display: none; }
+.jq-clear svg { width: 16px; height: 16px; padding: 4px; box-sizing: content-box; border-radius: 50%; background: var(--clear-bg); fill: none; stroke: var(--clear-fg); stroke-width: 2.4; stroke-linecap: round; }
+.jump-results { margin-top: 2px; }
+.jump-count { margin: 12px 3px 8px; font-size: .78rem; font-weight: 500; color: var(--ink3); line-height: 1.5; }
+.jump-count b { color: var(--ink); font-weight: 600; }
+.jump-count-sub { margin-left: 6px; font-weight: 500; color: var(--ink3); }
+.jump-reslist { display: flex; flex-direction: column; gap: 6px; }
+.jres {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface2);
+  color: var(--ink);
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+  transition: opacity .15s ease, transform .12s ease;
+}
+.jres:active { opacity: .78; transform: scale(.99); }
+.jres-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.jres-no { font-size: .75rem; font-weight: 500; color: var(--ink3); letter-spacing: -.015em; line-height: 1.4; }
+.jres-tag { margin-left: auto; flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: .66rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.jres-title { display: block; font-size: .93rem; font-weight: 600; color: var(--ink); letter-spacing: -.015em; line-height: 1.42; }
+.jres-snip {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: .8rem;
+  font-weight: 400;
+  color: var(--ink2);
+  line-height: 1.58;
+  white-space: normal;
+}
+.jump-empty { padding: 24px 16px; }
+.jump-empty span { display: block; margin-top: 4px; font-size: .8rem; font-weight: 400; color: var(--ink3); line-height: 1.6; }
+
 /* 점프 후 도착 조문 강조 */
 @keyframes hitfade { 0% { background: var(--flash); } 100% { background: transparent; } }
 .art.hit, .chhead.hit { animation: hitfade 1.4s ease-out 1; }
 
 @media (hover: hover) {
   .chk-head:hover, .cross-head-btn:hover { background: var(--row-press); }
-  .jumpbtn:hover, .jump-range:hover, .jump-item:hover, .morebtn:hover, .more-link:hover { filter: brightness(.98); }
+  .jumpbtn:hover, .jump-range:hover, .jump-item:hover, .jres:hover, .morebtn:hover, .more-link:hover { filter: brightness(.98); }
   .dtnav-btn:not(:disabled):hover { background: var(--surface2); }
   .reflink:hover { background: var(--accent-soft); }
   .qchip:hover { border-color: var(--line2); }
