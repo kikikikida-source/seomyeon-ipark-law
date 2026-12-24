@@ -209,7 +209,7 @@ button, a, input { touch-action: manipulation; }
   gap: 8px;
 }
 .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.brand-ic { width: 29px; height: 29px; border-radius: 2px; flex: 0 0 29px; display: block; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(8, 36, 110, 0.16); }
+.brand-ic { width: 29px; height: 29px; border-radius: 9px; flex: 0 0 29px; display: block; box-sizing: border-box; padding: 1px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(8, 36, 110, 0.16); }
 html[data-theme="dark"] .brand-ic { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.55); }
 .brand-tx {
   font-size: 1.03rem;
@@ -1699,7 +1699,7 @@ html[data-fs="2"] .fsbtn .ga { font-size: 16px; }
   .dbtn { font-size: 10.5px; }
   .topbar-in { padding-left: 10px; padding-right: 6px; }
   .brand { gap: 6px; }
-  .brand-ic { width: 27px; height: 27px; flex-basis: 27px; }
+  .brand-ic { width: 27px; height: 27px; flex-basis: 27px; border-radius: 8px; }
   .dtnav-btn { padding: 6px 9px; }
   .jumpbtn { padding: 0 12px; font-size: .78rem; }
 }

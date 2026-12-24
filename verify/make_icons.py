@@ -84,8 +84,8 @@ h1 b{font-weight:800;color:#EAF1FF}
 .scr{position:absolute;inset:0;background:#F2F2F7;color:#1C1C1E;padding:20px 16px 0;display:flex;flex-direction:column;gap:12px}
 .sb{display:flex;justify-content:space-between;font-size:12px;font-weight:700;padding:0 4px}
 .bar{display:flex;align-items:center;gap:9px;margin-top:4px}
-.ic{width:30px;height:30px;border-radius:2px;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 1px rgba(0,0,0,.10),0 1px 2px rgba(16,24,40,.12);overflow:hidden;flex:0 0 30px}
-.ic img{display:block;width:30px;height:30px}
+.ic{width:30px;height:30px;border-radius:9px;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 1px rgba(0,0,0,.10),0 1px 2px rgba(16,24,40,.12);overflow:hidden;flex:0 0 30px}
+.ic img{display:block;width:28px;height:28px}
 .ttl{font-size:16px;font-weight:750;letter-spacing:-.02em}
 .search{margin-top:2px;height:40px;border-radius:13px;background:#fff;box-shadow:0 4px 14px rgba(16,24,40,.08);display:flex;align-items:center;padding:0 13px;gap:8px;color:#8E8E93;font-size:13px;font-weight:500}
 .card{background:#fff;border-radius:18px;padding:14px 15px;box-shadow:0 4px 16px rgba(16,24,40,.07)}
