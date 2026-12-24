@@ -247,8 +247,11 @@ async def main():
         await page.wait_for_timeout(400)
         await page.screenshot(path=os.path.join(VERIFY, "evidence-5-dark-mode.png"))
         r.append(await metrics(page, "390 home dark search", issues))
-        await page.locator("#qClear").click()
-        await page.wait_for_timeout(250)
+        await page.reload(wait_until="load")
+        await page.wait_for_timeout(900)
+        report["theme_persist_after_reload"] = await page.evaluate("document.documentElement.getAttribute('data-theme')")
+        await page.locator("#themeBtn").click()
+        await page.wait_for_timeout(300)
 
         # ── 8. 딥링크 ─────────────────────────────
         await go(BASE + "?doc=b58")

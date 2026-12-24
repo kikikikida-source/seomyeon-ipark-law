@@ -188,7 +188,7 @@
   }
   function cycleFs() { applyFs((S.fs + 1) % 3); toast(['글자 크기 보통', '글자 크기 크게', '글자 크기 아주 크게'][S.fs]); }
   function applyTheme(t) {
-    S.theme = t; D.documentElement.setAttribute('data-theme', t); lsSet('theme', t);
+    S.theme = t; D.documentElement.setAttribute('data-theme', t); try { localStorage.setItem('smip:theme', t); } catch (e) {}
     var m = D.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'dark' ? '#000000' : '#F2F2F7');
     updateThemeBtn();
   }

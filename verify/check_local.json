@@ -84,6 +84,7 @@
   }
  ],
  "theme_dark": "dark",
+ "theme_persist_after_reload": "dark",
  "deeplink_doc": "장기수선충당금의 집행 및 공개",
  "deeplink_chk": {
   "open": 1,

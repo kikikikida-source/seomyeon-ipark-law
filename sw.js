@@ -1,12 +1,12 @@
 /* 서면아이파크 관리규약 법전 서비스워커 — 오프라인에서도 법전이 열리도록 자산·데이터를 캐시 */
-const VERSION = 'smip-v1-101';
+const VERSION = 'smip-v1-102';
 const CACHE = VERSION;
 const DATA_URL = './data/smip-law.json?v=101';
 const ASSETS = [
   './',
   './index.html',
-  './css/app.css?v=12',
-  './js/app.js?v=12',
+  './css/app.css?v=13',
+  './js/app.js?v=13',
   './manifest.json',
   DATA_URL,
   './assets/icon-64.png?v=2',
