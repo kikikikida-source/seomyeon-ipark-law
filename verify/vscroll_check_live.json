@@ -1,0 +1,290 @@
+{
+ "pdf_bytes": 162460,
+ "version": "smip-v1-108",
+ "css_href": "css/app.css?v=19",
+ "js_src": "js/app.js?v=18",
+ "pdf_vertical": {
+  "pages": 2,
+  "labels": [
+   "1쪽\n· 노란 표시 4건",
+   "2쪽\n· 노란 표시 2건"
+  ],
+  "r1top": -663,
+  "r1bottom": -192,
+  "r2top": -176,
+  "maxH": "590.8px",
+  "overflowY": "auto",
+  "clientH": 591,
+  "scrollH": 975,
+  "vh": 844,
+  "canvases": [
+   {
+    "w": 1191,
+    "h": 1685
+   },
+   {
+    "w": 1191,
+    "h": 1685
+   }
+  ],
+  "painted": true,
+  "rects": 6,
+  "rectKinds": [
+   "finding:0",
+   "finding:5",
+   "finding:4",
+   "finding:1",
+   "proof:1",
+   "finding:0"
+  ],
+  "rectCursor": "pointer",
+  "rectBg": "rgba(255, 224, 51, 0.45)",
+  "navBtns": 0,
+  "pills": [
+   "1쪽 4건",
+   "2쪽 2건"
+  ],
+  "badge": "노란 표시 6건",
+  "tip": "위아래로 이어서 넘겨요 · 노란 표시를 누르면 해당 진단으로 바로 이동",
+  "cur": "1쪽 / 전체 2쪽",
+  "zoomHintTag": "BUTTON",
+  "stageOpen": "0",
+  "scrollTop": 10
+ },
+ "pill_scroll": {
+  "scrollTop": 384,
+  "maxScroll": 384,
+  "clientH": 591,
+  "page2TopRel": 113,
+  "cur": "2쪽 / 전체 2쪽",
+  "on": [
+   "1"
+  ]
+ },
+ "pill_back_top": 10,
+ "jump_target": {
+  "kind": "finding",
+  "id": "0"
+ },
+ "jump_finding": {
+  "modalHidden": true,
+  "open": true,
+  "pulse": true,
+  "sumDisplay": "block",
+  "clamp": "none",
+  "sumSh": 174,
+  "sumCh": 174,
+  "sumLen": 249,
+  "foldH": 932,
+  "finVis": "visible",
+  "finH": 932,
+  "chips": [
+   "관리규약 제58조",
+   "관리규약 제62조",
+   "관리법 제30조",
+   "시행령 제31조",
+   "관리법 제90조",
+   "관리법 제102조"
+  ],
+  "chipLinks": [
+   "b58",
+   "b62",
+   "l30",
+   "d31",
+   "l90",
+   "l102"
+  ],
+  "cardTop": 72,
+  "cardH": 1408,
+  "y": 1385,
+  "moreText": "법리 접기",
+  "beforeY": 317,
+  "modalWasHidden": true
+ },
+ "pulse_cleared_after": true,
+ "paper_point": {
+  "x": 195,
+  "y": 237,
+  "hit": "pv-canvas"
+ },
+ "viewer_vertical": {
+  "hidden": false,
+  "count": "1 / 2",
+  "badge": "노란 표시 4건",
+  "zval": "100%",
+  "wraps": 2,
+  "r1": {
+   "t": 60,
+   "b": 608
+  },
+  "r2": {
+   "t": 626
+  },
+  "flowW": 366,
+  "scrollW": 390,
+  "clientW": 390,
+  "scrollH": 1153,
+  "clientH": 784,
+  "scrollTop": 12,
+  "painted": true,
+  "rects": 6,
+  "rectKinds": [
+   "finding",
+   "finding",
+   "finding",
+   "finding",
+   "proof",
+   "finding"
+  ],
+  "labels": [
+   "1쪽 · 노란 표시 4건",
+   "2쪽 · 노란 표시 2건"
+  ],
+  "arrows": 0,
+  "zoomBtn": {
+   "w": 44,
+   "h": 44,
+   "cw": 44,
+   "ch": 44
+  },
+  "bg": "rgba(8, 10, 14, 0.92)",
+  "scrollCursor": "default"
+ },
+ "viewer_scrolled": {
+  "scrollTop": 369,
+  "count": "2 / 2",
+  "badge": "노란 표시 2건",
+  "badgeHidden": false,
+  "page2TopRel": 209,
+  "painted": true,
+  "rects2": 2,
+  "rectKinds2": [
+   "proof:1",
+   "finding:0"
+  ]
+ },
+ "viewer_zoomed": {
+  "zval": "200%",
+  "flowW": 732,
+  "scrollW": 756,
+  "clientW": 390,
+  "rel": {
+   "l": 0.24667008196721313,
+   "t": 0.11307457821507258,
+   "w": 0.04529542349726776,
+   "h": 0.019527359430175355
+  },
+  "style": "left:24.668%;top:11.308%;width:4.531%;height:1.954%"
+ },
+ "viewer_unzoomed": {
+  "zval": "100%",
+  "count": "2 / 2"
+ },
+ "viewer_jump_target": {
+  "kind": "proof",
+  "id": "1"
+ },
+ "viewer_jump": {
+  "modalHidden": true,
+  "html": 0,
+  "y": 6045,
+  "rowFound": true,
+  "pulse": true,
+  "rowTop": 278,
+  "filter": "all"
+ },
+ "sheet_flow": {
+  "pages": 1,
+  "marks": 5,
+  "kinds": [
+   "finding:0",
+   "finding:4",
+   "finding:2",
+   "proof:1",
+   "finding:0"
+  ],
+  "markTags": [
+   "MARK/pointer",
+   "MARK/pointer",
+   "MARK/pointer"
+  ],
+  "sheetBg": "rgb(255, 255, 255)",
+  "sheetColor": "rgb(27, 27, 31)",
+  "labels": [
+   "1쪽 · 노란 표시 5건"
+  ],
+  "pfRows": [
+   "pfRow-0",
+   "pfRow-1",
+   "pfRow-2"
+  ]
+ },
+ "proof_mark": {
+  "id": "1",
+  "badge": "맞춤법·용어",
+  "text": "입주민 여러분의 역활을 안내드립니다."
+ },
+ "proof_hidden_before": true,
+ "proof_jump": {
+  "found": true,
+  "pulse": true,
+  "filter": "all",
+  "rowTop": 362,
+  "modalHidden": true
+ },
+ "sheet_finding_mark": "0",
+ "sheet_finding_jump": {
+  "open": true,
+  "pulse": true,
+  "modalHidden": true,
+  "top": 72
+ },
+ "hwp_first": {
+  "load_sec": 0.43,
+  "pages": 198,
+  "rendered": 4,
+  "scrollTop": 5894,
+  "scrollH": 121375,
+  "cur": "9쪽 / 전체 198쪽",
+  "pills": 12,
+  "longbar": "전체 198쪽 · 스크롤하는 쪽만 그려요 전체 198쪽 보기",
+  "btn": "전체 198쪽 보기",
+  "badge": "노란 표시 50건",
+  "marksInRendered": 1,
+  "note": "서면아이파크 관리규약(26.05.01.)-5eafcebc21f04c5c813a9ec06d5e2a50.hwp · 한글 파일에서 글자 추출 (96,"
+ },
+ "hwp_bottom": {
+  "lastRendered": true,
+  "rendered": 3,
+  "cur": "197쪽 / 전체 198쪽",
+  "lastVisible": true,
+  "scrollTop": 121022
+ },
+ "hwp_all": {
+  "pages": 198,
+  "rendered": 198,
+  "btn": "전체 198쪽 펼침 ✓",
+  "marks": 50,
+  "links": 50
+ },
+ "zoomhint_opens_viewer": true,
+ "dark": {
+  "theme": "dark",
+  "scrollBg": "rgb(38, 40, 46)",
+  "labelColor": "rgb(184, 184, 191)",
+  "rectBg": "rgba(255, 224, 51, 0.45)",
+  "pgnumBg": "rgba(255, 255, 255, 0.1)"
+ },
+ "dark_jump": {
+  "open": true,
+  "pulse": true,
+  "y": 1385
+ },
+ "after_clear": {
+  "prev": false,
+  "modalHidden": true,
+  "sum": false
+ },
+ "pageerrors": [],
+ "issues": []
+}
