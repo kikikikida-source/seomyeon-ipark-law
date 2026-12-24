@@ -209,8 +209,8 @@ button, a, input { touch-action: manipulation; }
   gap: 8px;
 }
 .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.brand-ic { width: 29px; height: 29px; border-radius: 7px; flex: 0 0 29px; display: block; filter: drop-shadow(0 1px 2px rgba(8, 36, 110, 0.22)); }
-html[data-theme="dark"] .brand-ic { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)); }
+.brand-ic { width: 29px; height: 29px; border-radius: 2px; flex: 0 0 29px; display: block; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(8, 36, 110, 0.16); }
+html[data-theme="dark"] .brand-ic { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.55); }
 .brand-tx {
   font-size: 1.03rem;
   font-weight: 600;
@@ -1336,10 +1336,10 @@ html[data-fs="2"] .fsbtn .ga { font-size: 16px; }
 .chk-h3 { display: block; font-size: .97rem; font-weight: 600; color: var(--ink); letter-spacing: -.02em; line-height: 1.4; }
 .chk-refn { font-size: .68rem; font-weight: 600; color: var(--ink3); white-space: nowrap; }
 .chk-one {
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
   font-size: .8rem;
   font-weight: 400;
   color: var(--ink2);

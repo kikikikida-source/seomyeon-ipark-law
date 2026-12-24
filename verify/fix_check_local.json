@@ -1,0 +1,78 @@
+{
+ "logo_light": {
+  "src": "http://127.0.0.1:38239/assets/ipark-logo.png?v=3",
+  "complete": true,
+  "nw": 256,
+  "nh": 256,
+  "w": 29,
+  "h": 29,
+  "radius": "2px",
+  "bg": "rgb(255, 255, 255)",
+  "shadow": "rgba(0, 0, 0, 0.08) 0px 0px 0px 1px, rgba(8, 36, 110, 0.16) 0px 1px 2px 0px",
+  "bgColorAtEdge": "rgb(255, 255, 255)"
+ },
+ "overflow_light": {
+  "sw": 390,
+  "vw": 390
+ },
+ "check_longterm_q": {
+  "text": "장기수선충당금을 일반 수선이나 다른 용도로 쓸 수 있나?",
+  "clamp": "none",
+  "display": "block",
+  "overflow": "visible",
+  "whiteSpace": "normal",
+  "sw": 296,
+  "cw": 296,
+  "sh": 19,
+  "ch": 19,
+  "clipped": false,
+  "h": 19
+ },
+ "all_check_q": {
+  "n": 53,
+  "clipped": [],
+  "clamped": [],
+  "maxH": 38
+ },
+ "overflow_checks": {
+  "sw": 390,
+  "vw": 390
+ },
+ "theme": "dark",
+ "logo_dark": {
+  "src": "http://127.0.0.1:38239/assets/ipark-logo.png?v=3",
+  "complete": true,
+  "nw": 256,
+  "nh": 256,
+  "w": 29,
+  "h": 29,
+  "radius": "2px",
+  "bg": "rgb(255, 255, 255)",
+  "shadow": "rgba(255, 255, 255, 0.12) 0px 0px 0px 1px, rgba(0, 0, 0, 0.55) 0px 1px 2px 0px",
+  "bgColorAtEdge": "rgb(255, 255, 255)"
+ },
+ "overflow_dark": {
+  "sw": 390,
+  "vw": 390
+ },
+ "logo_pixels": {
+  "corner": [
+   255,
+   255,
+   255
+  ],
+  "corner2": [
+   255,
+   255,
+   255
+  ],
+  "centerRow": [
+   255,
+   255,
+   255
+  ],
+  "darkRatio": 0.060546875
+ },
+ "pageerrors": [],
+ "issues": []
+}
