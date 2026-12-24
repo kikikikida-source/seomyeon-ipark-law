@@ -38,7 +38,7 @@
     bylaw: { chapter: '전체', tag: '전체', closedCh: {}, showAdd: false, showApp: false },
     laws: { cat: 'all', tag: '전체', closedCh: {} },
     checks: { seg: 'check', cat: '전체', verdict: '전체', open: {}, openPrec: {}, openCase: {} },
-    review: { text: '', fileName: '', result: null, busy: false, note: '' },
+    review: { text: '', fileName: '', result: null, busy: false, note: '', pfFilter: 'all' },
     detail: null, detailQuery: '',
     scroll: { home: 0, bylaw: 0, laws: 0, checks: 0, review: 0 },
     bm: [], fs: 0, theme: 'light', installed: false, faqOpen: false,
@@ -1017,6 +1017,11 @@
     });
     lines.push('\n[문제가 없더라도 확인할 잠재 쟁점]');
     r.potential.forEach(function (p) { lines.push('  · ' + p.title + ' — ' + p.text); });
+    if (r.proof) {
+      var pc = r.proof.counts;
+      lines.push('\n[문장·맞춤법·오타 점검] ' + r.proof.total + '건 — 맞춤법·용어 ' + pc.spelling + ' · 조사 ' + pc.josa + ' · 띄어쓰기 ' + pc.spacing + ' · 어색한 문장 ' + pc.style + ' · 표기·오타 ' + pc.typo);
+      r.proof.issues.slice(0, 8).forEach(function (x) { lines.push('  · [' + PF_CATS[x.cat] + '] ' + (x.pre + x.hit + x.post).replace(/\s+/g, ' ').trim() + ' → ' + x.fix); });
+    }
     lines.push('— 서면아이파크 관리규약 법전 · 회의 검토 (참고용, 최종 확인은 전문가·관할관청)');
     copyText(lines.join('\n')).then(function (ok) { toast(ok ? '검토 요약을 복사했어요' : '복사하지 못했어요'); });
   }
@@ -1135,6 +1140,336 @@
     }
     return t;
   }
+  /* ── 문장·맞춤법·오타 점검 (100% 브라우저 규칙 엔진) ── */
+  var PF_CATS = { spelling: '맞춤법·용어', josa: '조사', spacing: '띄어쓰기', style: '어색한 문장', typo: '표기·오타' };
+  var PF_FILTERS = [
+    { key: 'all', label: '전체' },
+    { key: 'spelling', label: '맞춤법·용어' },
+    { key: 'josa-spacing', label: '조사·띄어쓰기' },
+    { key: 'style', label: '어색한 문장' },
+    { key: 'typo', label: '표기·오타' }
+  ];
+  var PF_CAP = { spelling: 14, josa: 8, typo: 8, style: 5, spacing: 5 };
+  var PF_SPELLING = [
+    { id: 'myeochil', re: /몇일/g, sub: '며칠', why: '‘며칠’이 맞는 표기예요.' },
+    { id: 'dwaet', re: /됬/g, sub: '됐', why: '‘되었다’의 준말은 ‘됐’이에요.' },
+    { id: 'andwaeyo', re: /안되요/g, sub: '안 돼요', why: '‘되어요’의 준말은 ‘돼요’라 ‘안 돼요’로 써요.' },
+    { id: 'andwaesseo', re: /안되서/g, sub: '안 돼서', why: '‘되어서’의 준말은 ‘돼서’라 ‘안 돼서’로 써요.' },
+    { id: 'dwaeyo', re: /(?<!안)되요/g, sub: '돼요', why: '‘되어요’의 준말은 ‘돼요’예요.' },
+    { id: 'dwaeseo', re: /(?<!안)되서/g, sub: '돼서', why: '‘되어서’의 준말은 ‘돼서’예요.' },
+    { id: 'andoemnida', re: /안됍니다|안됨니다/g, sub: '안 됩니다', why: '‘되다’ 활용은 ‘됩니다’가 맞아요.' },
+    { id: 'andeutdwa', re: /않되/g, sub: '안 돼', why: '부정은 ‘안 돼’로 써요(‘않’은 ‘않다’에만).' },
+    { id: 'halkke', re: /할께/g, sub: '할게', why: '‘-ㄹ게’는 받침 없이 ‘할게’로 써요.' },
+    { id: 'hallyeogo', re: /할려(고|는|면)/g, sub: function (m, t) { return '하려' + t; }, why: '‘하려고·하려는·하려면’이 맞아요.' },
+    { id: 'gariki', re: /가르키/g, sub: '가리키', why: '손가락으로 가리킬 때는 ‘가리키다’예요.' },
+    { id: 'yeokhal', re: /역활/g, sub: '역할', why: '맡은 구실은 ‘역할(役割)’이에요.' },
+    { id: 'eoieop', re: /어의없/g, sub: '어이없', why: '‘어이없다’가 맞는 표기예요.' },
+    { id: 'huihan', re: /희안/g, sub: '희한', why: '‘희한하다’가 맞는 표기예요.' },
+    { id: 'seolleim', re: /설레임/g, sub: '설렘', why: '‘설레다’의 명사형은 ‘설렘’이에요.' },
+    { id: 'oraenman', re: /오랫만/g, sub: '오랜만', why: '‘오랜만’이 맞는 표기예요.' },
+    { id: 'waenman', re: /왠만/g, sub: '웬만', why: '‘웬만하면’의 ‘웬만’이 맞아요.' },
+    { id: 'wenji', re: /웬지/g, sub: '왠지', why: '‘왜인지’가 줄어든 말은 ‘왠지’예요.' },
+    { id: 'waenil', re: /왠일/g, sub: '웬일', why: '뜻밖의 일은 ‘웬일’이에요.' },
+    { id: 'geumsae', re: /금새/g, sub: '금세', why: '‘금시에’가 줄어든 말은 ‘금세’예요.' },
+    { id: 'baraeyo', re: /바래(요|서|고|면)/g, sub: function (m, t) { return '바라' + t; }, why: '바랄 때는 ‘바라다’를 써요(“바래다”는 색이 바랄 때).' },
+    { id: 'baraetda', re: /바랬/g, sub: '바랐', why: '‘바랐다’가 맞는 표기예요.' },
+    { id: 'baraem', re: /바램/g, sub: '바람', why: '‘바라다’의 명사형은 ‘바람’이에요.' },
+    { id: 'gaetsu', re: /갯수/g, sub: '개수', why: '수를 세는 말은 ‘개수’예요.' },
+    { id: 'irirhi', re: /일일히/g, sub: '일일이', why: '‘일일이’(한 가지씩 모두)가 맞아요.' },
+    { id: 'hemae', re: /헤메/g, sub: '헤매', why: '‘헤매다’가 맞는 표기예요.' },
+    { id: 'chireu', re: /치루(다|지|고|게|면|어|었|는|세요)/g, sub: function (m, t) { return '치르' + t; }, why: '‘치르다’가 맞는 표기예요.' },
+    { id: 'bwoeyo', re: /뵈요/g, sub: '봬요', why: '‘뵈어요’의 준말은 ‘봬요’예요.' },
+    { id: 'seolgeoji', re: /설겆이/g, sub: '설거지', why: '‘설거지’가 맞는 표기예요.' },
+    { id: 'geureomeurosseo', re: /그러므로써/g, sub: '그러므로', why: '이유를 이을 때는 ‘그러므로’예요.' },
+    { id: 'suseonchungdang', re: /(?<!장기)수선충당금/g, sub: '장기수선충당금', why: '공동주택관리법 용어는 ‘장기수선충당금’이에요.' },
+    { id: 'geumil', re: /(?<![가-힣])금일/g, sub: '오늘', why: '공고문에서는 ‘오늘’이 더 분명하게 읽혀요.' },
+    { id: 'geumbeon', re: /(?<![가-힣])금번/g, sub: '이번', why: '공고문에서는 ‘이번’이 더 자연스러워요.' },
+    { id: 'chahwu', re: /(?<![가-힣])차후/g, sub: '향후', why: '‘앞으로’라는 뜻은 ‘향후’로 쓰면 분명해요.' },
+    { id: 'myeongil', re: /(?<![가-힣])명일/g, sub: '내일', why: '공고문에서는 ‘내일’이 더 분명해요.' },
+    { id: 'jagil', re: /(?<![가-힣])작일/g, sub: '어제', why: '공고문에서는 ‘어제’가 더 분명해요.' },
+    { id: 'ikil', re: /(?<![가-힣])익일/g, sub: '다음 날', why: '‘익일’보다 ‘다음 날’이 읽기 쉬워요.' },
+    { id: 'geumju', re: /(?<![가-힣])금주/g, sub: '이번 주', why: '‘이번 주’로 풀어 쓰면 분명해요.' },
+    { id: 'chaju', re: /(?<![가-힣])차주/g, sub: '다음 주', why: '‘다음 주’로 풀어 쓰면 분명해요.' },
+    { id: 'geumnyeon', re: /(?<![가-힣])(금년도|금년)/g, sub: '올해', why: '공고문에서는 ‘올해’가 더 분명해요.' },
+    { id: 'danghae', re: /당해\s?(연도|사업|기간|호|물건|구역|단지)/g, sub: function (m, t) { return '해당 ' + t; }, why: '법령·공문에서도 ‘해당’으로 바꿔 쓰기 쉬워요.' },
+    { id: 'yugwol', re: /육월/g, sub: '유월', why: '6월은 읽을 때도 ‘유월’이에요.' },
+    { id: 'duljjae', re: /두째/g, sub: '둘째', why: '차례는 ‘둘째’가 맞아요.' },
+    { id: 'setjjae', re: /세째/g, sub: '셋째', why: '차례는 ‘셋째’가 맞아요.' },
+    { id: 'netjjae', re: /네째/g, sub: '넷째', why: '차례는 ‘넷째’가 맞아요.' },
+    { id: 'yeoteun', re: /여튼/g, sub: '어쨌든', why: '‘어쨌든’이 맞는 표기예요.' },
+    { id: 'gongdongjutaek', re: /공동주택\s관리법/g, sub: '공동주택관리법', why: '법률 이름은 띄어 쓰지 않아요.' },
+    { id: 'bugagachise', re: /부과\s?가치세/g, sub: '부가가치세', why: '세금 이름은 ‘부가가치세’예요.' },
+    { id: 'bansdeut', re: /반듯이(?=\s?(?:해야|해|하|할|지켜|확인|이행|처리|제출))/g, sub: '반드시', why: '틀림없이 꼭 해야 할 때는 ‘반드시’예요.' },
+    { id: 'saryodoenda', re: /사료된다/g, sub: '판단된다', why: '‘사료된다’보다 ‘판단된다’가 분명해요.' },
+    { id: 'gyeoljae-pay', re: /(?:비용|대금|요금|관리비|공사비|물품|카드|계약금|잔금|납부|지급|지불|금액)(?:을|를|의|은|는|에|로|과|와|·|\s){0,4}결재/g, sub: function (m) { return m.replace(/결재$/, '결제'); }, why: '돈을 내는 일은 ‘결제’, 서류를 승인하는 일은 ‘결재’예요.' },
+    { id: 'gyeoljae-doc', re: /(?:서류|문서|안건|보고서|기안|결의서|품의서|계약서|회의록)(?:을|를|의|은|는|에|로|과|와|·|\s){0,4}결제/g, sub: function (m) { return m.replace(/결제$/, '결재'); }, why: '서류를 승인하는 일은 ‘결재’예요.' },
+    { id: 'bugwa-cost', re: /(?:관리비|연체료|과태료|사용료|수수료|요금|세금|벌금|부담금|비용|지연료)(?:을|를|의|은|는|도|만|에|로)?\s*부가(?=하|되|된|될|할|하여|해서|하는|의|를|으로|로|,|\.|\s|$)/g, sub: function (m) { return m.replace(/부가$/, '부과'); }, why: '요금·벌칙을 매길 때는 ‘부과’예요.' },
+    { id: 'iljeol', re: /일체\s?(?=금지|불가|없|않|못|허용되지|할 수 없)/g, sub: '일절 ', why: '‘전혀’라는 뜻으로 부정과 쓸 때는 ‘일절’이에요.' },
+    { id: 'eurosseo', re: /(?:입주민|입주자|구성원|대표|위원|관리인|직원|소장|회장|감사|이사|사람|개인|법인|회사)으로써/g, sub: function (m) { return m.replace(/으로써$/, '으로서'); }, why: '자격·지위를 나타낼 때는 ‘으로서’예요.' },
+    { id: 'teullida', re: /(?:총액|금액|면적|일정|기한|인원|수치|내용|결과)(?:이|가|은|는|도)?\s?틀립니다/g, sub: function (m) { return m.replace(/틀립니다$/, '다릅니다'); }, why: '비교해서 서로 같지 않다는 ‘다릅니다’예요.' }
+  ];
+  var PF_SPACING = [
+    { id: 'su-it', re: /((?:[가-힣]{0,2}(?:할|될))?수)\s?(있|없)(어서|으며|어도|으므로|지만|습니다|습니까|도록|으면|어야|네요|음|기|다|는|어|고|지|을|었|겠|네|죠|게)?/g, sub: function (m, a, b, c) { var pre = a.length > 1 && /(할|될)수$/.test(a) ? a.replace(/수$/, ' 수') : a; return pre + ' ' + b + (c || ''); }, why: '‘-ㄹ 수 있다/없다’는 띄어 써요.' },
+    { id: 'halgeot', re: /(할|될|하는|한|된|되는|있는|없는|아닌|같은|따른|위한|대한|정한|정하는)것(?=[은는이가을를도만의에으로]|$)/g, sub: function (m, a) { return a + ' 것'; }, why: '의존 명사 ‘것’은 띄어 써요.' },
+    { id: 'halttae', re: /(할|될|있을|없을|그럴|이럴|저럴|하는|되는|있는|없는)때(?=[까지는도만에,\s.]|$)/g, sub: function (m, a) { return a + ' 때'; }, why: '의존 명사 ‘때’는 띄어 써요.' },
+    { id: 'e-ttara', re: /(?<=[가-힣])(에따라|에따른|에대한|에대해|에의한|에의거|에관한|에비추어|에관하여|에의하여|에따라서)/g, sub: function (m) { return m.replace(/^에/, '에 '); }, why: '조사 ‘에’ 뒤의 말은 띄어 써요.' },
+    { id: 'baetang', re: /(바탕으로|근거로|기준으로|토대로|중심으로)한(?=[\s가-힣]|$)/g, sub: function (m, a) { return a + ' 한'; }, why: '‘바탕으로 한’처럼 띄어 써요.' },
+    { id: 'haneun-ba', re: /(하는|한|된|있는|없는)바(?=[와과\s,.]|$)/g, sub: function (m, a) { return a + ' 바'; }, why: '의존 명사 ‘바’는 띄어 써요.' },
+    { id: 'hal-ppun', re: /(할|될|한|된|하는|되는)뿐/g, sub: function (m, a) { return a + ' 뿐'; }, why: '의존 명사 ‘뿐’은 띄어 써요.' },
+    { id: 'ya-hal', re: /(해야|되어야|하여야|어야|여야)할(?=[\s가-힣]|$)/g, sub: function (m, a) { return a + ' 할'; }, why: '‘되어야 할/해야 할’처럼 띄어 써요.' },
+    { id: 'hal-tende', re: /(할|될|일|볼|갈|올|드릴|하실|되실)텐데/g, sub: function (m, a) { return a + ' 텐데'; }, why: '의존 명사 ‘터’가 들어간 ‘텐데’는 띄어 써요.' },
+    { id: 'deung', re: /(하는|되는|있는|없는|한|된|할|될|및|또는|그리고)등(?=[\s,.)]|$)/g, sub: function (m, a) { return a + ' 등'; }, why: '‘등’은 앞말과 띄어 써요.' },
+    { id: 'gyeongu', re: /(할|될|있을|없을|그럴|이럴)경우/g, sub: function (m, a) { return a + ' 경우'; }, why: '의존 명사 ‘경우’는 띄어 써요.' },
+    { id: 'i-gyeongu', re: /(^|[\s(])(이|그|저|어떤|모든|해당)경우(?=[\s,.)에은는를의도]|$)/g, sub: function (m, p, a) { return p + a + ' 경우'; }, why: '‘이 경우’처럼 띄어 써요.' },
+    { id: 'pil-yo', re: /(할|될|있을|없을)필요(?=[\s가-힣]|$)/g, sub: function (m, a) { return a + ' 필요'; }, why: '‘할 필요’처럼 띄어 써요.' },
+    { id: 'yejeong', re: /(할|될|있을|없을)예정(?=[은는이가을를도에,\s.]|$)/g, sub: function (m, a) { return a + ' 예정'; }, why: '‘할 예정’처럼 띄어 써요.' },
+    { id: 'hal-noun', re: /할(권리|권한|자격|의무|책임|방침|기준|원칙|내용|사항|금액|기간|절차|방법|대상|범위)(?=[은는이가을를도에,\s.]|$)/g, sub: function (m, a) { return '할 ' + a; }, why: '‘할 내용·할 사항’처럼 띄어 써요.' },
+    { id: 'jung', re: /(공사|작업|점검|회의|진행|운영|시공|보수|교체|도장|도배|방수|단속|조사)중(?=[에은는이가을를,\s.]|$)/g, sub: function (m, a) { return a + ' 중'; }, why: '‘공사 중’처럼 띄어 써요.' },
+    { id: 'yak-num', re: /약(?=\d)/g, sub: '약 ', why: '‘약 50명’처럼 ‘약’ 뒤는 띄어 써요.' },
+    { id: 'jung-ui-hana', re: /중의하나/g, sub: '중의 하나', why: '‘중의 하나’로 띄어 써요.' }
+  ];
+  var PF_STYLE = [
+    { id: 'double-passive', re: /(되어지는|되어진다|되어진|되어질|되어지고|되어지면|되어지지|되어져|되어짐|되어지다|되어지며|되어지도록|되어지기|되어졌|되어지므로|되어지지만|되어지면서)/g, sub: function (m) { var map = { '되어지는': '되는', '되어진다': '된다', '되어진': '된', '되어질': '될', '되어지고': '되고', '되어지면': '되면', '되어지지': '되지', '되어져': '되어', '되어짐': '됨', '되어지다': '되다', '되어지며': '되며', '되어지도록': '되도록', '되어지기': '되기', '되어졌': '됐', '되어지므로': '되므로', '되어지지만': '되지만', '되어지면서': '되면서' }; return map[m] || '되어'; }, why: '‘되어지다’는 이중 피동이에요. ‘되다’ 하나로 쓰면 돼요.' },
+    { id: 'double-passive2', re: /(보여지는|보여진다|보여진|보여질|보여지고|보여지면|보여지지|보여져|보여짐|보여지다|보여졌|쓰여진|쓰여지는|쓰여지고|쓰여졌)/g, sub: function (m) { var map = { '보여지는': '보이는', '보여진다': '보인다', '보여진': '보인', '보여질': '보일', '보여지고': '보이고', '보여지면': '보이면', '보여지지': '보이지', '보여져': '보여', '보여짐': '보임', '보여지다': '보이다', '보여졌': '보였', '쓰여진': '쓴', '쓰여지는': '쓰이는', '쓰여지고': '쓰이고', '쓰여졌': '쓰였' }; return map[m] || '보여'; }, why: '‘보여지다·쓰여지다’는 이중 피동이에요. ‘보이다·쓰이다’로 쓰면 돼요.' },
+    { id: 'gwaban', re: /과반수\s?이상/g, sub: '과반수', why: '‘과반수’가 이미 ‘절반을 넘는 수’라는 뜻이에요. ‘과반수’ 또는 ‘절반 이상’ 중 하나만 쓰세요.' },
+    { id: 'miri-sajeon', re: /미리\s?사전/g, sub: '미리', why: '‘사전’에 이미 ‘미리’라는 뜻이 있어요.' },
+    { id: 'dasi-jae', re: /다시\s?재(?=검토|심의|확인|시행|검사|검증|안내|공고|발송|통보|측정|산정)/g, sub: '다시', why: '‘다시’와 ‘재(再)’가 같은 뜻을 두 번 쓰고 있어요.' },
+    { id: 'chajja', re: /재차\s?재/g, sub: '재차', why: '‘재차’와 ‘재’가 겹쳐요.' },
+    { id: 'choecho', re: /가장\s?최초/g, sub: '최초', why: '‘최초’에 이미 ‘가장’의 뜻이 들어 있어요.' },
+    { id: 'yeokjeonap', re: /역전\s?앞/g, sub: '역전', why: '‘역전’이 이미 ‘앞’이라는 뜻이에요.' },
+    { id: 'gigan-dongan', re: /((?:\d+|몇)\s?(?:일|주|개월|년|시간)\s?)기간\s?동안/g, sub: function (m, a) { return a + '동안'; }, why: '‘3일 기간 동안’은 ‘3일 동안’으로 간단히 써요.' },
+    { id: 'sanggi-wi', re: /상기의?\s?위/g, sub: '위', why: '‘상기’와 ‘위’가 겹쳐요.' },
+    { id: 'bon-dangsa', re: /본\s?당사/g, sub: '당사', why: '‘본’과 ‘당사’가 겹쳐요.' },
+    { id: 'maemada', re: /(매번|각각|매일|매회|수시로)마다/g, sub: function (m, a) { return a; }, why: '‘매일·매번·각각’에 이미 ‘마다’의 뜻이 들어 있어요.' },
+    { id: 'yak-yeo', re: /약\s?(\d[\d,]*)\s?여(?=\s?(?:명|개|건|일|곳|호|원|만원|%|층|회))/g, sub: function (m, n) { return n + '여'; }, why: '‘약’과 ‘여’를 같이 쓰면 겹쳐요. ‘50여 명’처럼 하나만 쓰세요.' },
+    { id: 'e-isseoseo', re: /에\s?있어서/g, sub: '에서', why: '‘~에 있어서’보다 ‘~에서’가 자연스러워요.' },
+    { id: 'dup-word', re: /(^|[\s(\["'“‘])(의|에|을|를|이|가|은|는|과|와|도|로|으로)\s+\2(?=[\s.,)\]"'”’]|$)/g, sub: function (m, p, w) { return p + w; }, why: '같은 조사가 두 번 이어져 있어요.' }
+  ];
+  var PF_JOSA_SKIP = { '평가': 1, '참가': 1, '국가': 1, '작가': 1, '전문가': 1, '증가': 1, '농가': 1, '단가': 1, '정가': 1, '원가': 1, '물가': 1, '상가': 1, '첨가': 1, '감가': 1, '인가': 1, '불가': 1, '출가': 1, '강가': 1, '민가': 1, '고가': 1, '저가': 1, '반가': 1, '화가': 1, '대가': 1, '시가': 1, '주가': 1, '세가': 1, '차가': 1, '도가': 1, '소가': 1, '교가': 1, '개가': 1, '입가': 1, '목가': 1, '선가': 1, '연가': 1, '월가': 1, '초가': 1, '최고가': 1, '최저가': 1, '적정가': 1, '감정가': 1, '시중가': 1, '공시가': 1, '표준가': 1, '공급가': 1, '매입가': 1, '분양가': 1, '추정가': 1, '예정가': 1, '낙찰가': 1, '입찰가': 1, '음악가': 1, '예술가': 1, '효과': 1, '부과': 1, '치과': 1, '내과': 1, '외과': 1, '소아과': 1, '총무과': 1, '관리과': 1, '세무과': 1, '회계과': 1, '주민과': 1, '복지과': 1, '건설과': 1, '교통과': 1, '환경과': 1, '위생과': 1, '공원과': 1, '이과': 1, '제과': 1, '결과': 1, '마을': 1, '가을': 1, '고을': 1, '나은': 1, '지은': 1, '모은': 1, '이은': 1, '그은': 1 };
+  var PF_NEUN_VERB = /(있|없|받|찾|갖|맡|먹|들|잡|담|감|닫|닦|붙|앉|읽|남|심|품|믿|접|씹|얹|얽|솟|좇|쫓|긋|낫|붓|잇|젓|긷|듣|걷|묻|싣|짓|깎|꺾|섞|밟|핥|훑|읊|갚|빚|좁|굽|줍|곱|눕|엎|깁|돕|놓|낳|넣|쌓)$/;
+  var PF_JOSA_RE = /([가-힣]{2,})(을|를|이|가|은|는|과|와)(?=[\s.,·:;!?'"”’)\]】(\[「『]|$)/g;
+  function pfHasBatchim(word) { var c = word.charCodeAt(word.length - 1) - 0xAC00; return c >= 0 && c < 11172 && (c % 28) !== 0; }
+  var PF_JOSA_SUFFIX = Object.keys(PF_JOSA_SKIP);
+  function pfJosaSkip(word) { for (var i = 0; i < PF_JOSA_SUFFIX.length; i++) { var s = PF_JOSA_SUFFIX[i]; if (word.length >= s.length && word.slice(-s.length) === s) return true; } return false; }
+  function pfDays(y, m) { if (m === 2) return ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 29 : 28; return [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] || 0; }
+  function pfSentenceSpan(text, idx) {
+    var s = idx, e = idx, n = text.length;
+    while (s > 0) { var c = text.charAt(s - 1); if (c === '\n' || /[.!?]/.test(c)) break; s--; }
+    while (e < n) { var ch = text.charAt(e); if (ch === '\n') break; e++; if (/[.!?]/.test(ch)) break; }
+    return [s, e];
+  }
+  function pfContext(text, st, en) {
+    var s = st, e = en, n = text.length, cutL = false, cutR = false;
+    while (s > 0 && st - s < 40) { var c = text.charAt(s - 1); if (c === '\n' || /[.!?]/.test(c)) break; s--; }
+    if (st - s >= 40) cutL = true;
+    while (e < n && e - en < 44) { var ch = text.charAt(e); if (ch === '\n') break; e++; if (/[.!?]/.test(ch)) break; }
+    if (e - en >= 44) cutR = true;
+    var pre = text.slice(s, st).replace(/\s+/g, ' ').replace(/^\s+/, '');
+    var post = text.slice(en, e).replace(/\s+/g, ' ').replace(/\s+$/, '');
+    if (cutL) pre = '…' + pre; if (cutR) post = post + '…';
+    return { pre: pre, hit: text.slice(st, en).replace(/\s+/g, ' '), post: post };
+  }
+  function pfSentences(text) {
+    var out = [], re = /[^\n]+/g, lm;
+    while ((lm = re.exec(text))) {
+      var line = lm[0], base = lm.index, start = 0, i;
+      for (i = 0; i <= line.length; i++) {
+        var endHere = (i === line.length) || (/[.!?]/.test(line.charAt(i)) && (i + 1 === line.length || /\s/.test(line.charAt(i + 1))));
+        if (!endHere) continue;
+        var seg = line.slice(start, i < line.length ? i + 1 : i);
+        var lead = seg.length - seg.replace(/^\s+/, '').length;
+        var tx = seg.trim();
+        if (tx) out.push({ s: tx, idx: base + start + lead });
+        start = i + 1;
+      }
+    }
+    return out;
+  }
+  function proofreadText(text) {
+    var raw = String(text || '').replace(/\r/g, '');
+    var buckets = { spelling: [], josa: [], spacing: [], style: [], typo: [] };
+    var seen = {}, more = false;
+    function add(cat, ruleId, st, en, fix, why) {
+      if (fix === null || fix === undefined || fix === '') return;
+      var sp = pfSentenceSpan(raw, st);
+      var key = cat + '|' + ruleId + '|' + sp[0] + '-' + sp[1];
+      if (seen[key]) return;
+      seen[key] = 1;
+      if (buckets[cat].length >= PF_CAP[cat]) { more = true; return; }
+      var ctx = pfContext(raw, st, en);
+      if (ctx.hit === fix) return;
+      buckets[cat].push({ cat: cat, rule: ruleId, pre: ctx.pre, hit: ctx.hit, post: ctx.post, fix: fix, why: why || '' });
+    }
+    function scan(rules, cat) {
+      rules.forEach(function (rule) {
+        var re = rule.re; re.lastIndex = 0; var g = 0, m;
+        while ((m = re.exec(raw)) && g++ < 5000) {
+          if (!m[0].length) { re.lastIndex++; continue; }
+          var fix = typeof rule.sub === 'function' ? rule.sub.apply(null, m) : rule.sub;
+          var why = typeof rule.why === 'function' ? rule.why(m) : rule.why;
+          if (fix !== m[0]) add(cat, rule.id, m.index, m.index + m[0].length, String(fix), why);
+        }
+      });
+    }
+    // 1) 맞춤법·용어
+    scan(PF_SPELLING, 'spelling');
+    // 2) 조사 받침
+    (function () {
+      var need = { '을': true, '를': false, '이': true, '가': false, '은': true, '는': false, '과': true, '와': false };
+      var table = { '을': ['을', '를'], '를': ['을', '를'], '이': ['이', '가'], '가': ['이', '가'], '은': ['은', '는'], '는': ['은', '는'], '과': ['과', '와'], '와': ['과', '와'] };
+      var re = new RegExp(PF_JOSA_RE.source, 'g'), m, g = 0;
+      while ((m = re.exec(raw)) && g++ < 8000) {
+        var word = m[1], j = m[2], st = m.index;
+        if (PF_JOSA_SKIP[word] || pfJosaSkip(word + j)) continue;
+        if (j === '는' && PF_NEUN_VERB.test(word)) continue;
+        if (j === '이' && /[로서히]$/.test(word)) continue;
+        var has = pfHasBatchim(word);
+        if (has === need[j]) continue;
+        var correct = table[j][has ? 0 : 1];
+        add('josa', 'josa-' + j, st, st + word.length + 1, word + correct, '받침' + (has ? '이 있는' : '이 없는') + ' 말 뒤에는 ‘' + correct + '’' + (pfHasBatchim(correct) ? '을' : '를') + ' 써요.');
+      }
+    })();
+    // 3) 띄어쓰기
+    scan(PF_SPACING, 'spacing');
+    // 4) 어색한 문장
+    scan(PF_STYLE, 'style');
+    (function () {
+      var sentences = pfSentences(raw);
+      // ~것 같습니다 남발
+      var gt = raw.match(/것\s?같(?:습니다|아요|네요|음|다는|다고|으며|고)/g) || [];
+      if (gt.length >= 2) {
+        var gi = raw.search(/것\s?같(?:습니다|아요|네요|음|다는|다고|으며|고)/);
+        add('style', 'gatseup', gi, gi + gt[0].length, '확실하게 단정', '‘~것 같습니다’가 ' + gt.length + '번 반복돼요. 확실한 내용은 ‘~입니다/~합니다’로 단정해 쓰면 더 분명해요.');
+      }
+      // ~할 것이며 반복
+      var gm = raw.match(/것이며/g) || [];
+      if (gm.length >= 3) {
+        var gmi = raw.indexOf('것이며');
+        add('style', 'geotimyeo', gmi, gmi + 3, '문장 나누기·연결어 정리', '‘~할 것이며’가 ' + gm.length + '번 반복돼요. 문장을 나누거나 다른 연결어로 정리해 보세요.');
+      }
+      // 지나치게 긴 문장
+      var longN = 0;
+      sentences.forEach(function (o) {
+        if (longN >= 2) return;
+        var s = o.s; if (s.length < 110) return;
+        var commas = (s.match(/,/g) || []).length;
+        var clauses = (s.match(/(?:하며|하고|이며|되고|하여|해서|거나|지만|는데|므로|면서|또는|및)/g) || []).length;
+        if (commas < 2 && clauses < 3) return;
+        longN++;
+        add('style', 'long-sentence', o.idx, o.idx + Math.min(26, s.length), '두 문장으로 나누기', '한 문장이 ' + s.length + '자로 길어요. 문장을 둘로 나누면 읽기 쉬워요.');
+      });
+    })();
+    // 5) 표기·오타
+    (function () {
+      var lines = raw.split('\n'), off = 0, bcount = 0, li, i;
+      function tocLine(idx) {
+        var a = raw.lastIndexOf('\n', idx - 1) + 1, b = raw.indexOf('\n', idx); if (b < 0) b = raw.length;
+        var t = raw.slice(a, b);
+        return /\s\d{1,3}\s*$/.test(t) && t.length < 140;
+      }
+      var pairs = [['(', ')'], ['[', ']'], ['{', '}'], ['「', '」'], ['『', '』']];
+      for (var pi = 0; pi < pairs.length; pi++) {
+        var pr = pairs[pi], stack = [], wrong = -1;
+        for (i = 0; i < raw.length; i++) {
+          var ch = raw.charAt(i);
+          if (ch === pr[0]) stack.push(i);
+          else if (ch === pr[1]) {
+            if (stack.length) stack.pop();
+            else {
+              var prevC = raw.charAt(i - 1);
+              if (pr[1] === ')' && /\d/.test(prevC) && (i - 1 === 0 || /[\s(]/.test(raw.charAt(i - 2)))) continue; // 1) 번호 나열
+              if (wrong < 0 && !tocLine(i)) wrong = i;
+            }
+          }
+        }
+        var leftover = stack.filter(function (ix) { return !tocLine(ix); });
+        if ((leftover.length || wrong >= 0) && bcount < 6) {
+          bcount++;
+          var at = leftover.length ? leftover[0] : wrong;
+          add('typo', 'bracket', at, at + 1, pr[0] + ' … ' + pr[1], '여는 괄호 ‘' + pr[0] + '’와 닫는 괄호 ‘' + pr[1] + '’의 짝이 맞지 않아요.');
+        }
+      }
+      // 따옴표 짝(문서 전체)
+      var cstack = [], cwrong = -1;
+      for (i = 0; i < raw.length; i++) {
+        var cq = raw.charAt(i);
+        if (cq === '“') cstack.push(i);
+        else if (cq === '”') { if (cstack.length) cstack.pop(); else if (cwrong < 0) cwrong = i; }
+      }
+      if ((cstack.length || cwrong >= 0) && bcount < 6) {
+        bcount++;
+        var cat0 = cstack.length ? cstack[0] : cwrong;
+        add('typo', 'bracket', cat0, cat0 + 1, '“ … ”', '여는 따옴표 ‘“’와 닫는 따옴표 ‘”’의 짝이 맞지 않아요.');
+      }
+      var dq = 0, lastQ = -1;
+      for (i = 0; i < raw.length; i++) if (raw.charAt(i) === '"') { dq++; lastQ = i; }
+      if (dq % 2 === 1 && bcount < 6) {
+        bcount++;
+        add('typo', 'quote', lastQ, lastQ + 1, '“ … ”', '따옴표 짝이 맞지 않아요. 여는 따옴표와 닫는 따옴표를 확인해 주세요.');
+      }
+      scan([{ id: 'punct-space', re: /([가-힣)\]”’"])([ \t]+)([,.!?])/g, sub: function (m, a, sp, p) { return a + p; }, why: '문장부호 앞에는 띄어 쓰지 않아요.' }], 'typo');
+      scan([{ id: 'punct-dup', re: /(\.\.(?!\.)|,,|;;|::|!!|\?\?)/g, sub: function (m) { return m.charAt(0); }, why: '문장부호를 두 번 쓰지 않게 확인해 주세요.' }], 'typo');
+      // 이중 공백 (표·들여쓰기 줄은 건너뜀)
+      var msN = 0; off = 0;
+      for (li = 0; li < lines.length; li++) {
+        var ln = lines[li], lls = off; off += ln.length + 1;
+        if (!ln.trim() || /^[\s\t]/.test(ln) || /\t/.test(ln)) continue;
+        var runs = ln.match(/\S[ ]{2,}\S/g) || [];
+        if (runs.length !== 1) continue;
+        var mm = /[ ]{2,}/.exec(ln); if (!mm) continue;
+        if (msN >= 6) break;
+        msN++;
+        add('typo', 'multi-space', lls + mm.index, lls + mm.index + mm[0].length, ' ', '문장 안에 공백이 두 칸 이상 들어가 있어요.');
+      }
+      // 날짜
+      var covered = [];
+      function cov(i) { for (var k = 0; k < covered.length; k++) if (i >= covered[k][0] && i < covered[k][1]) return true; return false; }
+      var m, reKr = /(\d{1,2})\s?월\s?(\d{1,2})\s?일/g;
+      while ((m = reKr.exec(raw))) {
+        covered.push([m.index, m.index + m[0].length]);
+        var mo = +m[1], d = +m[2];
+        if (mo < 1 || mo > 12 || d < 1 || d > pfDays(2024, mo)) {
+          add('typo', 'date-kr', m.index, m.index + m[0].length, '날짜 확인 필요', (mo < 1 || mo > 12 ? mo + '월은 없는 달이에요.' : mo + '월에는 ' + d + '일이 없어요.') + ' 날짜를 다시 확인해 주세요.');
+        }
+      }
+      var reDot = /((?:19|20)\d{2})\s?[.\-]\s?(\d{1,2})\s?[.\-]\s?(\d{1,2})/g;
+      while ((m = reDot.exec(raw))) {
+        if (cov(m.index)) continue;
+        var y = +m[1];
+        if (y < 1990 || y > 2100) continue;
+        covered.push([m.index, m.index + m[0].length]);
+        var mo2 = +m[2], d2 = +m[3];
+        if (mo2 < 1 || mo2 > 12 || d2 < 1 || d2 > pfDays(y, mo2)) {
+          add('typo', 'date-dot', m.index, m.index + m[0].length, '날짜 확인 필요', (mo2 < 1 || mo2 > 12 ? mo2 + '월은 없는 달이에요.' : mo2 + '월에는 ' + d2 + '일이 없어요.') + ' 날짜를 다시 확인해 주세요.');
+        }
+      }
+      var reMon = /(?<![\d.\-])(\d{1,2})\s?월(?!\s?\d{1,2}\s?일)/g;
+      while ((m = reMon.exec(raw))) {
+        if (cov(m.index)) continue;
+        var mo3 = +m[1];
+        if (mo3 < 1 || mo3 > 12) add('typo', 'date-month', m.index, m.index + m[0].length, '날짜 확인 필요', mo3 + '월은 없는 달이에요. 월을 다시 확인해 주세요.');
+      }
+      // 천 단위 쉼표
+      var reComma = /(\d[\d,]*\d)(?=\s?(?:원|만\s?원|명|건|호|세대|㎡|%|개|층|회|일|년|개월))/g;
+      while ((m = reComma.exec(raw))) {
+        var tok = m[1]; if (tok.indexOf(',') === -1) continue;
+        var digits = tok.replace(/,/g, ''); if (digits.length < 4) continue;
+        if (/^\d{1,3}(,\d{3})+$/.test(tok)) continue;
+        var formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        add('typo', 'num-comma', m.index, m.index + tok.length, formatted, '천 단위 쉼표 위치가 어긋나요. ‘' + formatted + '’처럼 세 자리씩 끊어 쓰세요.');
+      }
+      // 만원/만 원 표기 혼용
+      var atM = raw.match(/\d[\d,]*\s?만원/g) || [], spM = raw.match(/\d[\d,]*\s?만\s원/g) || [];
+      if (atM.length >= 2 && spM.length >= 2) {
+        var mi = raw.search(/\d[\d,]*\s?만원/);
+        var mstr = (raw.match(/\d[\d,]*\s?만원/) || [''])[0];
+        add('typo', 'manwon-mix', mi, mi + mstr.length, mstr.replace(/\s?만원$/, '만 원'), '금액 표기가 ‘00만원’과 ‘00만 원’으로 섞여 있어요. 한 가지 표기로 통일하세요.');
+      }
+    })();
+    var issues = buckets.spelling.concat(buckets.josa, buckets.typo, buckets.style, buckets.spacing);
+    var counts = { spelling: buckets.spelling.length, josa: buckets.josa.length, spacing: buckets.spacing.length, style: buckets.style.length, typo: buckets.typo.length };
+    return { total: issues.length, issues: issues, counts: counts, more: more };
+  }
   function analyzeText(text) {
     var raw = String(text || '').trim();
     var sentences = splitSentences(raw), lower = raw.toLowerCase();
@@ -1179,10 +1514,10 @@
     if (!findings.length) {
       potential.unshift({ title: '명시적 위법 문구는 발견되지 않음', text: '입력한 자료에서 법령·관리규약에 명백히 어긋나는 문구는 찾지 못했습니다. 다만 아래 쟁점은 자료에 드러나지 않은 내용도 포함하므로 실제 안건·공고문·회의록과 대조해 확인하세요.', check: '' });
     }
-    return { findings: findings, potential: potential, counts: counts, len: raw.length, at: Date.now() };
+    return { findings: findings, potential: potential, counts: counts, len: raw.length, at: Date.now(), proof: proofreadText(raw) };
   }
 
-  /* ── 파일 읽기 (PDF·HWPX·텍스트) ──────────────── */
+  /* ── 파일 읽기 (PDF·HWPX·HWP·텍스트) ──────────────── */
   function loadScript(src) {
     return new Promise(function (res, rej) {
       var s = D.createElement('script'); s.src = src; s.async = true;
@@ -1230,28 +1565,109 @@
     }
     return out.join('\n');
   }
+  var HWP_CONVERT_URL = 'https://cdn.jsdelivr.net/npm/hwp-convert@1.13.0/dist/browser/hwp-convert.browser.mjs';
+  async function extractHwp(file) {
+    var buf = await readArrayBuffer(file);
+    var bytes = new Uint8Array(buf);
+    var mod;
+    try { mod = await import(HWP_CONVERT_URL); }
+    catch (e) { var ce = new Error('cdn'); ce.code = 'cdn'; throw ce; }
+    try {
+      var text = await mod.hwpToText(bytes);
+      return String(text == null ? '' : text);
+    } catch (e) {
+      var nm = String((e && (e.name || (e.constructor && e.constructor.name))) || '');
+      var msg = String((e && e.message) || '');
+      var pe = new Error(msg || nm || 'hwp');
+      pe.code = (/Encrypt/i.test(nm) || /비밀번호|암호|encrypt/i.test(msg)) ? 'encrypted' : 'unsupported';
+      throw pe;
+    }
+  }
   async function handleFile(file) {
     if (!file) return;
     var name = file.name || '첨부파일';
     var ext = (name.split('.').pop() || '').toLowerCase();
     S.review.fileName = name;
+    S.review.result = null;
+    S.review.pfFilter = 'all';
+    var loaded = false;
     if (ext === 'txt' || ext === 'md' || ext === 'csv') {
-      var t = await readTextFile(file); S.review.text = t; S.review.note = name + ' 불러옴 (' + t.length.toLocaleString() + '자)';
+      var t = await readTextFile(file); S.review.text = t; S.review.note = name + ' 불러옴 (' + t.length.toLocaleString() + '자)'; loaded = true;
     } else if (ext === 'pdf') {
       toast('PDF에서 글자를 읽는 중…');
       var r = await extractPdf(file);
       if (String(r.text || '').replace(/\s+/g, '').length < 40) {
         S.review.note = '스캔 이미지 PDF로 보여 글자를 읽지 못했어요. 텍스트를 복사해 붙여넣거나 몽이에게 채팅으로 보내 주세요.';
-      } else { S.review.text = r.text; S.review.note = name + ' · ' + r.pages + '쪽에서 글자 추출 (' + r.text.length.toLocaleString() + '자)'; }
+      } else { S.review.text = r.text; S.review.note = name + ' · ' + r.pages + '쪽에서 글자 추출 (' + r.text.length.toLocaleString() + '자)'; loaded = true; }
     } else if (ext === 'hwpx') {
       toast('HWPX 문서를 읽는 중…');
-      var t2 = await extractHwpx(file); S.review.text = t2; S.review.note = name + '에서 글자 추출 (' + t2.length.toLocaleString() + '자)';
+      var t2 = await extractHwpx(file); S.review.text = t2; S.review.note = name + '에서 글자 추출 (' + t2.length.toLocaleString() + '자)'; loaded = true;
     } else if (ext === 'hwp') {
-      S.review.note = '구형 HWP 파일(.hwp)은 브라우저에서 직접 읽을 수 없어요. 한글에서 PDF 또는 HWPX로 저장해 올리거나, 내용을 복사해 붙여넣어 주세요.';
+      toast('한글 파일(.hwp) 본문을 읽는 중이에요…');
+      S.review.text = ''; S.review.note = '한글 파일(.hwp) 본문을 읽는 중이에요…';
+      renderReview();
+      try {
+        var t3 = await extractHwp(file);
+        if (String(t3 || '').replace(/\s+/g, '').length < 40) {
+          S.review.note = '본문 글씨를 찾지 못했어요. 스캔 이미지가 담긴 파일이라면 채팅으로 보내 주세요.';
+        } else {
+          S.review.text = t3; loaded = true;
+          S.review.note = name + ' · 한글 파일에서 글자 추출 (' + t3.length.toLocaleString() + '자)';
+        }
+      } catch (err) {
+        var code = err && err.code;
+        S.review.note = code === 'encrypted' ? '비밀번호가 걸린 한글 파일은 브라우저에서 열 수 없어요.'
+          : code === 'cdn' ? '한글 파일 변환 도구를 불러오지 못했어요. 잠시 후 다시 시도하거나 .hwpx/PDF로 올려 주세요.'
+          : '이 형식의 한글 파일은 브라우저에서 읽을 수 없어요. .hwpx나 PDF로 저장하거나 채팅으로 보내 주세요.';
+      }
     } else {
-      S.review.note = '지원하지 않는 형식이에요. txt·md·csv·pdf·hwpx 파일이나 텍스트 붙여넣기를 이용해 주세요.';
+      S.review.note = '지원하지 않는 형식이에요. .hwp·.hwpx·.pdf·.txt·.md·.csv 파일이나 텍스트 붙여넣기를 이용해 주세요.';
     }
     renderReview();
+    if (loaded && String(S.review.text || '').trim().length >= 12) {
+      S.review.result = analyzeText(S.review.text);
+      renderReview();
+      setTimeout(function () { var sc = D.querySelector('.rv-sumcard'); if (sc) sc.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 30);
+    }
+  }
+
+  /* ── 문장·맞춤법·오타 점검 UI ───────────────────── */
+  function pfMatchFilter(cat, f) {
+    if (f === 'all') return true;
+    if (f === 'josa-spacing') return cat === 'josa' || cat === 'spacing';
+    return cat === f;
+  }
+  function proofHtml(r) {
+    var p = r.proof; if (!p) return '';
+    var f = S.review.pfFilter || 'all';
+    var h = '<div class="sec-title" id="pfSection"><span>문장·맞춤법·오타 점검</span><span class="sec-sub">' + p.total + '건</span></div>';
+    if (!p.total) {
+      h += '<div class="card pf-ok"><span class="pf-ok-ic">✓</span><div><b>뚜렷한 맞춤법·오타·어색한 문장이 보이지 않아요</b><p>규칙 기반으로 봤을 때 고칠 부분을 찾지 못했어요.</p></div></div>';
+      h += '<p class="pf-disc">브라우저 내 규칙 기반 점검입니다. 미묘한 문맥이나 스캔본은 채팅으로 보내 주시면 한 번 더 꼼꼼히 봐 드릴게요.</p>';
+      return h;
+    }
+    var list = p.issues.filter(function (x) { return pfMatchFilter(x.cat, f); });
+    h += '<div class="card pf-card"><div class="pf-chips" role="group" aria-label="맞춤법 점검 분류">';
+    PF_FILTERS.forEach(function (ft) {
+      h += '<button type="button" class="pf-chip" data-pf-filter="' + ft.key + '" aria-pressed="' + (ft.key === f ? 'true' : 'false') + '">' + esc(ft.label) + '</button>';
+    });
+    h += '</div>';
+    if (p.more) h += '<div class="pf-cap">규칙에 걸린 항목이 더 있지만 우선순위 높은 ' + p.total + '건만 보여요.</div>';
+    if (!list.length) {
+      h += '<div class="pf-empty">이 분류에 해당하는 항목이 없어요. 다른 분류를 눌러 보세요.</div>';
+    } else {
+      h += '<div class="pf-list">';
+      list.forEach(function (x) {
+        h += '<div class="pf-row"><div class="pf-top"><span class="pf-badge pf-b-' + x.cat + '">' + esc(PF_CATS[x.cat]) + '</span></div>' +
+          '<div class="pf-snip">' + esc(x.pre) + '<mark>' + esc(x.hit) + '</mark>' + esc(x.post) + '</div>' +
+          '<div class="pf-fix">→ ' + esc(x.fix) + '</div>' +
+          '<p class="pf-why">' + esc(x.why) + '</p></div>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+    h += '<p class="pf-disc">브라우저 내 규칙 기반 점검입니다. 미묘한 문맥이나 스캔본은 채팅으로 보내 주시면 한 번 더 꼼꼼히 봐 드릴게요.</p>';
+    return h;
   }
 
   /* ── 회의 검토 화면 ───────────────────────────── */
@@ -1263,10 +1679,11 @@
       SAMPLES.map(function (s, i) { return '<button type="button" class="chip rv-sample" data-sample="' + i + '">' + esc(s.label) + '</button>'; }).join('') + '</div></div>';
     h += '<div class="rv-box"><textarea id="reviewText" class="rv-text" rows="9" placeholder="회의 공고문·안건·회의록·카톡 공지를 여기에 붙여넣으세요. 예) ‘장기수선충당금 48,500,000원 공사 집행의 건…’" aria-label="검토할 회의자료">' + esc(st.text || '') + '</textarea>' +
       '<div class="rv-tools">' +
-        '<label class="rv-file"><input type="file" id="reviewFile" accept=".txt,.md,.csv,.pdf,.hwpx,.hwp" hidden>📎 파일 올리기 (txt·pdf·hwpx)</label>' +
+        '<label class="rv-file"><input type="file" id="reviewFile" accept=".hwp,.hwpx,.pdf,.txt,.md,.csv" hidden>📎 파일 올리기</label>' +
         '<button type="button" class="rv-btn ghost" data-review-clear>지우기</button>' +
         '<button type="button" class="rv-btn primary" data-review-run>진단하기</button>' +
       '</div>' +
+      '<div class="rv-fmt">지원 형식 · .hwp · .hwpx · .pdf · .txt · .md · .csv</div>' +
       (st.note ? '<div class="rv-note">' + esc(st.note) + '</div>' : '') +
       '<div class="rv-meta">' + (st.text ? esc(st.text.length.toLocaleString()) + '자 입력됨' : '입력된 내용 없음') + '</div></div>';
 
@@ -1314,13 +1731,14 @@
         h += '<div class="card rv-pot"><div class="rvp-top"><span class="vbadge v-law">쟁점 점검</span><b>' + esc(p.title) + '</b></div><p>' + esc(p.text) + '</p>' + (p.check && CHECK_BY_ID[p.check] ? '<button type="button" class="rvf-openchk" data-check="' + esc(p.check) + '">관련 대조 체크 보기 ›</button>' : '') + '</div>';
       });
       h += '</div>';
+      h += proofHtml(r);
     } else {
       h += '<div class="card rv-guide"><h3>이렇게 진단합니다</h3><ul>' +
         '<li>관리규약·공동주택관리법·시행령·부산시 준칙·선정지침의 53개 대조 항목과 60여 개 규칙(금액 500만원, 5일·7일·10일·60일 공고, 과반수·3분의 2·1/10 정족수, 재계약·외부회계감사·용도 외 사용 등)으로 검사합니다.</li>' +
         '<li>위법이 보이지 않아도 <b>의결정족수·사전공고·이해충돌·계약방법·증빙·공개·재심의</b> 같은 잠재 쟁점을 항상 함께 보여 줍니다.</li>' +
         '<li>각 항목에는 4단 법리(구속력 / 형사·행정제재 / 결의 효력 / 실무 포인트), 근거 조문 칩, 관련 판례가 붙습니다. 조문 칩을 누르면 원문으로 바로 이동합니다.</li></ul></div>';
     }
-    h += '<p class="rv-honest">※ 스캔 이미지 PDF나 사실관계가 복잡한 분쟁은 글자 인식이 안 되거나 규칙 엔진이 놓칠 수 있어요. 그런 자료는 채팅(몽이)으로 보내 주시면 더 깊게 검토해 드립니다. 이 결과는 참고용이며 최종 판단은 변호사·회계사·관할 구청에 확인하세요.</p>';
+    h += '<p class="rv-honest">※ 스캔 이미지 PDF·HWP나 사실관계가 복잡한 분쟁은 글자 인식이 안 되거나 규칙 엔진이 놓칠 수 있어요. 그런 자료는 채팅(몽이)으로 보내 주시면 더 깊게 검토해 드립니다. 이 결과는 참고용이며 최종 판단은 변호사·회계사·관할 구청에 확인하세요.</p>';
     body.innerHTML = h;
   }
 
@@ -1808,12 +2226,13 @@
       // 회의 검토
       if ((el = t.closest('[data-sample]'))) {
         var si = +el.getAttribute('data-sample'); syncSampleText();
-        S.review.text = SAMPLES[si].text; S.review.fileName = '예시 자료'; S.review.note = '예시 자료를 불러왔어요. 아래 [진단하기]를 누르거나 바로 결과를 확인하세요.'; S.review.result = null;
+        S.review.text = SAMPLES[si].text; S.review.fileName = '예시 자료'; S.review.note = '예시 자료를 불러왔어요. 아래 [진단하기]를 누르거나 바로 결과를 확인하세요.'; S.review.result = null; S.review.pfFilter = 'all';
         renderReview(); W.scrollTo(0, 0);
         var rt = D.getElementById('reviewText'); if (rt) rt.focus();
         return;
       }
-      if ((el = t.closest('[data-review-clear]'))) { S.review.text = ''; S.review.fileName = ''; S.review.note = ''; S.review.result = null; renderReview(); return; }
+      if ((el = t.closest('[data-review-clear]'))) { S.review.text = ''; S.review.fileName = ''; S.review.note = ''; S.review.result = null; S.review.pfFilter = 'all'; renderReview(); return; }
+      if ((el = t.closest('[data-pf-filter]'))) { S.review.pfFilter = el.getAttribute('data-pf-filter') || 'all'; renderReview(); var pfs = D.getElementById('pfSection'); if (pfs) pfs.scrollIntoView({ block: 'start' }); return; }
       if ((el = t.closest('[data-review-run]'))) {
         syncSampleText();
         var txt = String(S.review.text || '').trim();
@@ -1840,7 +2259,7 @@
     });
     D.addEventListener('change', function (e) {
       var t = e.target; if (!t) return;
-      if (t.id === 'reviewFile') { var f = t.files && t.files[0]; handleFile(f).catch(function () { S.review.note = '파일을 읽지 못했어요. 다른 형식(txt·pdf·hwpx)이나 텍스트 붙여넣기를 이용해 주세요.'; renderReview(); }); }
+      if (t.id === 'reviewFile') { var f = t.files && t.files[0]; handleFile(f).catch(function () { S.review.note = '파일을 읽지 못했어요. 다른 형식(.hwp·.hwpx·.pdf·.txt)이나 텍스트 붙여넣기를 이용해 주세요.'; renderReview(); }); }
     });
     D.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeJumpSheet(); closeInstallSheet(); } });
     W.addEventListener('scroll', function () { syncTopDoc(); }, { passive: true });

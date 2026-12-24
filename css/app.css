@@ -2018,6 +2018,7 @@ html[data-theme="dark"] .review-cta { background: linear-gradient(135deg, #0C6AE
 .rv-btn.ghost { background: var(--surface2); color: var(--ink); }
 .rv-btn:active { transform: scale(.98); }
 .rv-note { margin-top: 9px; font-size: .78rem; color: var(--accent-ink); font-weight: 600; line-height: 1.45; }
+.rv-fmt { margin-top: 7px; font-size: .72rem; color: var(--ink3); line-height: 1.5; }
 .rv-meta { margin-top: 5px; font-size: .72rem; color: var(--ink3); text-align: right; }
 .rv-sumcard { margin-top: 14px; padding: 18px 17px 16px; }
 .rvs-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -2059,6 +2060,37 @@ html[data-theme="dark"] .c-gap { color: #FF7A72; } html[data-theme="dark"] .c-wa
 .rv-guide ul { margin: 0; padding: 0 0 0 17px; }
 .rv-guide li { font-size: .82rem; line-height: 1.64; color: var(--ink2); margin: 4px 0; }
 .rv-honest { margin: 16px 2px 4px; font-size: .75rem; line-height: 1.62; color: var(--ink3); }
+/* 문장·맞춤법·오타 점검 */
+.pf-card { padding: 12px 14px 4px; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; border-bottom: 0.5px solid var(--hair); }
+.pf-chip { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--surface2); color: var(--ink2); font-family: var(--sans); font-size: .78rem; font-weight: 600; cursor: pointer; box-shadow: 0 0 0 0.5px var(--line2) inset; }
+.pf-chip[aria-pressed="true"] { background: var(--accent-bg); color: #fff; box-shadow: none; }
+.pf-chip:active { transform: scale(.97); }
+.pf-cap { margin: 9px 1px 2px; font-size: .73rem; line-height: 1.5; color: var(--ink3); }
+.pf-row { padding: 13px 0 12px; border-bottom: 0.5px solid var(--hair); }
+.pf-row:last-child { border-bottom: 0; }
+.pf-top { display: flex; align-items: center; gap: 6px; }
+.pf-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: -.01em; }
+.pf-b-spelling { background: var(--accent-soft); color: var(--accent-ink); }
+.pf-b-josa { background: rgba(120, 90, 220, .12); color: #5A3FC0; }
+.pf-b-spacing { background: rgba(0, 140, 120, .12); color: #00705F; }
+.pf-b-style { background: rgba(210, 120, 0, .13); color: #9A5200; }
+.pf-b-typo { background: rgba(215, 0, 21, .10); color: #B80014; }
+html[data-theme="dark"] .pf-b-josa { background: rgba(160, 140, 255, .16); color: #C2B4FF; }
+html[data-theme="dark"] .pf-b-spacing { background: rgba(60, 220, 190, .14); color: #74E0CC; }
+html[data-theme="dark"] .pf-b-style { background: rgba(255, 190, 90, .14); color: #FFC46B; }
+html[data-theme="dark"] .pf-b-typo { background: rgba(255, 110, 100, .15); color: #FF938C; }
+.pf-snip { margin-top: 8px; font-size: .84rem; line-height: 1.58; color: var(--ink); word-break: break-word; }
+.pf-snip mark { background: var(--mark-bg); color: var(--mark-fg); border-radius: 4px; padding: 0 2px; font-weight: 650; }
+.pf-fix { margin-top: 5px; font-size: .82rem; font-weight: 650; color: var(--accent-ink); line-height: 1.5; word-break: break-word; }
+.pf-why { margin: 4px 0 0; font-size: .76rem; line-height: 1.55; color: var(--ink3); }
+.pf-empty { padding: 18px 8px 16px; text-align: center; font-size: .8rem; color: var(--ink3); line-height: 1.5; }
+.pf-ok { display: flex; gap: 11px; align-items: flex-start; padding: 15px 15px 14px; }
+.pf-ok-ic { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; background: rgba(27, 138, 58, .14); color: #1B8A3A; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: .82rem; }
+html[data-theme="dark"] .pf-ok-ic { background: rgba(90, 220, 130, .16); color: #7FE39C; }
+.pf-ok b { display: block; font-size: .88rem; font-weight: 650; color: var(--ink); letter-spacing: -.01em; line-height: 1.4; }
+.pf-ok p { margin: 4px 0 0; font-size: .78rem; line-height: 1.55; color: var(--ink2); }
+.pf-disc { margin: 10px 2px 0; font-size: .73rem; line-height: 1.6; color: var(--ink3); }
 .appx-list { display: flex; flex-direction: column; gap: 2px; }
 .appx { display: flex; align-items: baseline; gap: 7px; padding: 6px 2px; border-bottom: 0.5px solid var(--hair); font-size: .78rem; line-height: 1.45; }
 .appx:last-child { border-bottom: 0; }
