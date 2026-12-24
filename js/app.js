@@ -1592,7 +1592,7 @@
     S.review.pdf = null; S.review.preview = null; S.review.pageIdx = 0;
     var loaded = false;
     if (ext === 'txt' || ext === 'md' || ext === 'csv') {
-      var t = await readTextFile(file); S.review.text = t; S.review.note = name + ' 불러옴 (' + t.length.toLocaleString() + '자)'; loaded = true;
+      var t = (await readTextFile(file)).replace(/\r\n?/g, '\n'); S.review.text = t; S.review.note = name + ' 불러옴 (' + t.length.toLocaleString() + '자)'; loaded = true;
     } else if (ext === 'pdf') {
       toast('PDF에서 글자를 읽는 중…');
       var r = await extractPdf(file);
@@ -1605,13 +1605,14 @@
       }
     } else if (ext === 'hwpx') {
       toast('HWPX 문서를 읽는 중…');
-      var t2 = await extractHwpx(file); S.review.text = t2; S.review.note = name + '에서 글자 추출 (' + t2.length.toLocaleString() + '자)'; loaded = true;
+      var t2 = (await extractHwpx(file)).replace(/\r\n?/g, '\n'); S.review.text = t2; S.review.note = name + '에서 글자 추출 (' + t2.length.toLocaleString() + '자)'; loaded = true;
     } else if (ext === 'hwp') {
       toast('한글 파일(.hwp) 본문을 읽는 중이에요…');
       S.review.text = ''; S.review.note = '한글 파일(.hwp) 본문을 읽는 중이에요…';
       renderReview();
       try {
         var t3 = await extractHwp(file);
+        t3 = String(t3 == null ? '' : t3).replace(/\r\n?/g, '\n');
         if (String(t3 || '').replace(/\s+/g, '').length < 40) {
           S.review.note = '본문 글씨를 찾지 못했어요. 스캔 이미지가 담긴 파일이라면 채팅으로 보내 주세요.';
         } else {
@@ -1652,7 +1653,8 @@
       h += '<p class="pf-disc">브라우저 내 규칙 기반 점검입니다. 미묘한 문맥이나 스캔본은 채팅으로 보내 주시면 한 번 더 꼼꼼히 봐 드릴게요.</p>';
       return h;
     }
-    var list = p.issues.filter(function (x) { return pfMatchFilter(x.cat, f); });
+    var list = [];
+    p.issues.forEach(function (x, pi) { if (pfMatchFilter(x.cat, f)) list.push({ x: x, pi: pi }); });
     h += '<div class="card pf-card"><div class="pf-chips" role="group" aria-label="맞춤법 점검 분류">';
     PF_FILTERS.forEach(function (ft) {
       h += '<button type="button" class="pf-chip" data-pf-filter="' + ft.key + '" aria-pressed="' + (ft.key === f ? 'true' : 'false') + '">' + esc(ft.label) + '</button>';
@@ -1663,8 +1665,9 @@
       h += '<div class="pf-empty">이 분류에 해당하는 항목이 없어요. 다른 분류를 눌러 보세요.</div>';
     } else {
       h += '<div class="pf-list">';
-      list.forEach(function (x) {
-        h += '<div class="pf-row"><div class="pf-top"><span class="pf-badge pf-b-' + x.cat + '">' + esc(PF_CATS[x.cat]) + '</span></div>' +
+      list.forEach(function (it) {
+        var x = it.x, pi = it.pi;
+        h += '<div class="pf-row" id="pfRow-' + pi + '" data-pf-id="' + pi + '"><div class="pf-top"><span class="pf-badge pf-b-' + x.cat + '">' + esc(PF_CATS[x.cat]) + '</span></div>' +
           '<div class="pf-snip">' + esc(x.pre) + '<mark>' + esc(x.hit) + '</mark>' + esc(x.post) + '</div>' +
           '<div class="pf-fix">→ ' + esc(x.fix) + '</div>' +
           '<p class="pf-why">' + esc(x.why) + '</p></div>';
@@ -1676,9 +1679,12 @@
     return h;
   }
 
-  /* ── 회의 검토 원문 미리보기 · 노란 하이라이트 · 줌 뷰어 ───── */
+  /* ── 회의 검토 원문 미리보기 · 세로 연속 스크롤 · 노란 하이라이트 바로 이동 · 줌 뷰어 ───── */
   var PV_PDF_SCALE = 2.0;
   var PV_ZOOMS = [1, 1.5, 2, 2.5];
+  var PV_BATCH = 20;               // 이 쪽수 이하 문서는 처음부터 모두 그린다
+  var PV_LAZY_MARGIN = '700px 0px'; // 이만큼 가까워지면 그 쪽을 그리고, 멀어지면 비운다
+  var PV_CTL = { inline: null, modal: null };
 
   function pvNoSpace(str) { return String(str || '').replace(/\s+/g, ''); }
 
@@ -1692,64 +1698,116 @@
     return { ns: ns, map: map };
   }
 
-  // 법령 findings(h.excerpts) + 맞춤법 proof(문장 범위) → 원문 오프셋 하이라이트 범위
-  function pvCollectTextRanges(text, result) {
-    var idx = pvTextIndex(text), out = [];
-    function addRange(a, b) { a = Math.max(0, a); b = Math.min(text.length, b); if (b - a >= 1) out.push([a, b]); }
-    function findNeedle(needle) {
-      var n = pvNoSpace(needle); if (n.length < 3) return;
-      var from = 0, hits = 0;
-      while (hits < 6) {
-        var j = idx.ns.indexOf(n, from); if (j === -1) break;
-        addRange(idx.map[j], idx.map[j + n.length - 1] + 1);
-        from = j + n.length; hits++;
+  // 하이라이트마다 바로 갈 대상 하나만 남기도록 겹치는 구간을 잘라 낸다(법령 finding 우선 → 맞춤법 proof).
+  function pvResolveRanges(list) {
+    var prio = list.slice().sort(function (x, y) {
+      var kx = x.kind === 'finding' ? 0 : 1, ky = y.kind === 'finding' ? 0 : 1;
+      if (kx !== ky) return kx - ky;
+      var dx = (+x.id) - (+y.id); if (dx) return dx;
+      return x.a - y.a || x.b - y.b;
+    });
+    var taken = [];
+    function subtract(a, b) {
+      var parts = [[a, b]];
+      for (var i = 0; i < taken.length && parts.length; i++) {
+        var tk = taken[i], next = [];
+        for (var j = 0; j < parts.length; j++) {
+          var p = parts[j];
+          if (tk[1] <= p[0] || tk[0] >= p[1]) { next.push(p); continue; }
+          if (tk[0] > p[0]) next.push([p[0], tk[0]]);
+          if (tk[1] < p[1]) next.push([tk[1], p[1]]);
+        }
+        parts = next;
       }
+      return parts;
     }
-    if (result) {
-      (result.findings || []).forEach(function (f) {
-        arr(f.excerpts).forEach(function (ex) { findNeedle(ex); });
-        if (!arr(f.excerpts).length && f.excerpt) findNeedle(String(f.excerpt).replace(/[⟦⟧]/g, ''));
+    function take(a, b) {
+      taken.push([a, b]);
+      taken.sort(function (x, y) { return x[0] - y[0]; });
+      var mg = [];
+      taken.forEach(function (t) {
+        var last = mg[mg.length - 1];
+        if (last && t[0] <= last[1]) { if (t[1] > last[1]) last[1] = t[1]; }
+        else mg.push([t[0], t[1]]);
       });
-      var p = result.proof;
-      if (p && p.issues) p.issues.forEach(function (x) {
-        if (x.sst != null && x.sen != null && x.sen > x.sst) {
-          if (x.sen - x.sst > 140) addRange(Math.max(x.sst, x.st - 50), Math.min(x.sen, x.en + 50));
-          else addRange(x.sst, x.sen);
-        } else if (x.st != null) addRange(x.st, x.en);
-      });
+      taken = mg;
     }
-    out.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    var out = [];
+    prio.forEach(function (r) {
+      if (!(r.b > r.a)) return;
+      subtract(r.a, r.b).forEach(function (p) {
+        if (p[1] - p[0] >= 1) { out.push({ a: p[0], b: p[1], kind: r.kind, id: r.id }); take(p[0], p[1]); }
+      });
+    });
+    out.sort(function (x, y) { return x.a - y.a || x.b - y.b; });
     var merged = [];
     out.forEach(function (r) {
       var last = merged[merged.length - 1];
-      if (last && r[0] <= last[1] + 1) { if (r[1] > last[1]) last[1] = r[1]; }
-      else merged.push([r[0], r[1]]);
+      if (last && last.kind === r.kind && last.id === r.id && r.a <= last.b + 1) { if (r.b > last.b) last.b = r.b; }
+      else merged.push({ a: r.a, b: r.b, kind: r.kind, id: r.id });
     });
     return merged;
   }
 
+  // 법령 findings(h.excerpts) + 맞춤법 proof(문장 범위) → 원문 오프셋 하이라이트 범위 {a,b,kind,id}
+  // lead = 분석에 쓰인 trim 된 본문과 원문 사이의 앞쪽 공백 길이(proof 오프셋 보정)
+  function pvCollectTextRanges(text, result, lead) {
+    var idx = pvTextIndex(text), raw = [];
+    function addRange(a, b, kind, id) {
+      a = Math.max(0, a); b = Math.min(text.length, b);
+      if (b - a >= 1) raw.push({ a: a, b: b, kind: kind, id: String(id) });
+    }
+    function findNeedle(needle, kind, id) {
+      var n = pvNoSpace(needle); if (n.length < 3) return;
+      var from = 0, hits = 0;
+      while (hits < 6) {
+        var j = idx.ns.indexOf(n, from); if (j === -1) break;
+        addRange(idx.map[j], idx.map[j + n.length - 1] + 1, kind, id);
+        from = j + n.length; hits++;
+      }
+    }
+    if (result) {
+      (result.findings || []).forEach(function (f, fi) {
+        arr(f.excerpts).forEach(function (ex) { findNeedle(ex, 'finding', fi); });
+        if (!arr(f.excerpts).length && f.excerpt) findNeedle(String(f.excerpt).replace(/[⟦⟧]/g, ''), 'finding', fi);
+      });
+      var p = result.proof, ld = lead || 0;
+      if (p && p.issues) p.issues.forEach(function (x, pi) {
+        if (x.sst != null && x.sen != null && x.sen > x.sst) {
+          if (x.sen - x.sst > 140) addRange(Math.max(x.sst, x.st - 50) + ld, Math.min(x.sen, x.en + 50) + ld, 'proof', pi);
+          else addRange(x.sst + ld, x.sen + ld, 'proof', pi);
+        } else if (x.st != null) addRange(x.st + ld, x.en + ld, 'proof', pi);
+      });
+    }
+    return pvResolveRanges(raw);
+  }
+
   function pvSegmentsForLine(lineStart, lineLen, ranges) {
-    var segs = [];
-    ranges.forEach(function (r) {
-      var a = Math.max(r[0], lineStart), b = Math.min(r[1], lineStart + lineLen);
-      if (b > a) segs.push([a - lineStart, b - lineStart]);
-    });
+    var segs = [], lineEnd = lineStart + lineLen;
+    for (var i = 0; i < ranges.length; i++) {
+      var r = ranges[i];
+      if (r.b <= lineStart) continue;
+      if (r.a >= lineEnd) break;
+      var a = Math.max(r.a, lineStart), b = Math.min(r.b, lineEnd);
+      if (b > a) segs.push({ a: a - lineStart, b: b - lineStart, kind: r.kind, id: r.id });
+    }
     return segs;
   }
 
   function pvLineInner(txt, lineStart, ranges) {
     var segs = pvSegmentsForLine(lineStart, txt.length, ranges), html = '', pos = 0;
     segs.forEach(function (sg) {
-      if (sg[0] > pos) html += esc(txt.slice(pos, sg[0]));
-      html += '<mark class="pv-hl">' + esc(txt.slice(sg[0], sg[1])) + '</mark>';
-      pos = sg[1];
+      if (sg.a > pos) html += esc(txt.slice(pos, sg.a));
+      html += '<mark class="pv-hl" role="button" tabindex="0" data-jump-kind="' + sg.kind + '" data-jump-id="' + sg.id + '">' + esc(txt.slice(sg.a, sg.b)) + '</mark>';
+      pos = sg.b;
     });
     if (pos < txt.length) html += esc(txt.slice(pos));
     return html;
   }
 
-  // 한글·텍스트 파일 → A4 흰 종이 문서 시트로 페이지 분할
-  function pvBuildSheets(text, ranges) {
+  // 한글·텍스트 파일 → A4 흰 종이 문서 시트 페이지 메타(쪽별 줄 목록).
+  // 본문 HTML은 그 쪽이 화면에 들어올 때 만들어 긴 문서(198쪽 HWP 등)도 처음에 느려지지 않게 한다.
+  function pvBuildSheetMeta(text, ranges) {
     var MAXC = 720, MAXL = 26;
     var pages = [], cur = { start: 0, end: 0, lines: [] }, curC = 0;
     var pos = 0, rawLines = text.split('\n');
@@ -1776,26 +1834,35 @@
     if (cur.lines.length || !pages.length) { cur.end = text.length; pages.push(cur); }
     var totalMarks = 0;
     pages.forEach(function (pg, i) {
-      var marks = 0, body = '';
-      pg.lines.forEach(function (ln) {
-        var segs = pvSegmentsForLine(ln.off, ln.txt.length, ranges);
-        marks += segs.length;
-        if (ln.txt.length) body += '<div class="pv-ln">' + pvLineInner(ln.txt, ln.off, ranges) + '</div>';
-        else body += '<div class="pv-ln pv-blank"></div>';
-      });
-      pg.num = i + 1; pg.hits = marks;
-      pg.html = '<div class="pv-sheet"><div class="pv-sheet-in">' + body + '</div></div>';
-      totalMarks += marks;
+      var hs = 0;
+      for (var k = 0; k < ranges.length; k++) {
+        var r = ranges[k];
+        if (r.b <= pg.start) continue;
+        if (r.a >= pg.end) break;
+        hs++;
+      }
+      pg.num = i + 1; pg.hits = hs;
+      pg.estH = Math.max(420, 64 + pg.lines.length * 24);
+      totalMarks += hs;
     });
     return { pages: pages, hits: totalMarks };
   }
 
-  // PDF 페이지 텍스트 아이템을 실제 좌표(viewport) 사각형으로 변환해 노란 덧칠 위치 계산
-  function pvPdfPageHighlights(pdf, pageIdx, result) {
-    if (pdf.hl[pageIdx]) return pdf.hl[pageIdx];
+  function pvSheetPageHtml(pg, ranges) {
+    var body = '';
+    pg.lines.forEach(function (ln) {
+      if (ln.txt.length) body += '<div class="pv-ln">' + pvLineInner(ln.txt, ln.off, ranges) + '</div>';
+      else body += '<div class="pv-ln pv-blank"></div>';
+    });
+    return body;
+  }
+
+  // PDF 한 쪽의 글자 아이템 → 노란 하이라이트가 걸린 글자 구간(대상 kind/id 포함)
+  function pvPdfPageRanges(pdf, pageIdx, result, lead) {
+    if (!pdf.ranges) pdf.ranges = {};
+    if (pdf.ranges[pageIdx]) return pdf.ranges[pageIdx];
     var page = pdf.pageProxies[pageIdx];
-    if (!page) return { rects: [], hits: 0, w: 595, h: 842 };
-    var vp = page.getViewport({ scale: PV_PDF_SCALE });
+    if (!page) { pdf.ranges[pageIdx] = []; return []; }
     var items = pdf.pageItems[pageIdx] || [];
     var ns = '', map = [];
     items.forEach(function (it, ii) {
@@ -1805,46 +1872,60 @@
         ns += st2.charAt(ci); map.push({ ii: ii, ci: ci });
       }
     });
-    var ranges = [];
-    function addNs(j0, j1) { if (j1 > j0) ranges.push([j0, j1]); }
-    function findInPage(needle) {
+    var raw = [];
+    function addNs(j0, j1, kind, id) { if (j1 > j0) raw.push({ a: j0, b: j1, kind: kind, id: String(id) }); }
+    function findInPage(needle, kind, id) {
       var n = pvNoSpace(needle); if (n.length < 2) return;
       var from = 0, hits = 0;
       while (hits < 4) {
         var j = ns.indexOf(n, from); if (j === -1) break;
-        addNs(j, j + n.length); from = j + n.length; hits++;
+        addNs(j, j + n.length, kind, id); from = j + n.length; hits++;
       }
     }
     if (result) {
-      (result.findings || []).forEach(function (f) {
-        arr(f.excerpts).forEach(function (ex) { findInPage(ex); });
+      (result.findings || []).forEach(function (f, fi) {
+        arr(f.excerpts).forEach(function (ex) { findInPage(ex, 'finding', fi); });
       });
-      var p = result.proof;
-      if (p && p.issues) p.issues.forEach(function (x) {
+      var p = result.proof, pStart = pdf.pageStarts[pageIdx] || 0, pText = pdf.pageTexts[pageIdx] || '', ld = lead || 0;
+      if (p && p.issues) p.issues.forEach(function (x, pi) {
         if (x.st == null) return;
-        var pStart = pdf.pageStarts[pageIdx] || 0, pText = pdf.pageTexts[pageIdx] || '';
-        if (x.st < pStart || x.st >= pStart + pText.length + 1) return;
-        var ls = x.st - pStart, le = Math.max(ls, x.en - pStart);
+        var st = x.st + ld, en = x.en + ld;
+        if (st < pStart || st >= pStart + pText.length + 1) return;
+        var ls = st - pStart, le = Math.max(ls, en - pStart);
         var winS = Math.max(0, ls - 8), winE = Math.min(pText.length, le + 8);
         var winNs = pvNoSpace(pText.slice(winS, winE)), hitNs = pvNoSpace(x.hit);
         var j = ns.indexOf(winNs), k = winNs.indexOf(hitNs);
-        if (j !== -1 && k !== -1 && hitNs) addNs(j + k, j + k + hitNs.length);
-        else findInPage(pText.slice(ls, le));
+        if (j !== -1 && k !== -1 && hitNs) addNs(j + k, j + k + hitNs.length, 'proof', pi);
+        else findInPage(pText.slice(ls, le), 'proof', pi);
       });
     }
-    ranges.sort(function (a, b) { return a[0] - b[0]; });
-    var merged = [];
-    ranges.forEach(function (r) {
-      var last = merged[merged.length - 1];
-      if (last && r[0] < last[1]) { if (r[1] > last[1]) last[1] = r[1]; }
-      else merged.push([r[0], r[1]]);
+    var res = pvResolveRanges(raw);
+    pdf.ranges[pageIdx] = res;
+    return res;
+  }
+
+  // PDF 페이지 텍스트 아이템을 실제 좌표(viewport) 사각형으로 변환해 노란 덧칠 위치 계산(쪽 단위 지연 계산)
+  function pvPdfPageHighlights(pdf, pageIdx, result, lead) {
+    if (pdf.hl[pageIdx]) return pdf.hl[pageIdx];
+    var page = pdf.pageProxies[pageIdx];
+    if (!page) return { rects: [], hits: 0, w: 595, h: 842 };
+    var vp = page.getViewport({ scale: PV_PDF_SCALE });
+    var items = pdf.pageItems[pageIdx] || [];
+    var ranges = pvPdfPageRanges(pdf, pageIdx, result, lead);
+    var map = [];
+    items.forEach(function (it, ii) {
+      var st2 = String(it.str || '');
+      for (var ci = 0; ci < st2.length; ci++) {
+        if (/\s/.test(st2.charAt(ci))) continue;
+        map.push({ ii: ii, ci: ci });
+      }
     });
-    var rawRects = [];
-    merged.forEach(function (r) {
-      var j = r[0];
-      while (j < r[1]) {
+    var rects = [];
+    ranges.forEach(function (r) {
+      var rawRects = [], j = r.a;
+      while (j < r.b) {
         var ii = map[j].ii, ci0 = map[j].ci, ci1 = ci0;
-        while (j + 1 < r[1] && map[j + 1].ii === ii) { j++; ci1 = map[j].ci; }
+        while (j + 1 < r.b && map[j + 1].ii === ii) { j++; ci1 = map[j].ci; }
         j++;
         var it = items[ii], st3 = String(it.str || '');
         var tx = pdf.pdfjs.Util.transform(vp.transform, it.transform);
@@ -1855,50 +1936,56 @@
         var yBase = tx[5];
         rawRects.push({ x: x0, y: yBase - fontH * 0.94, w: Math.max(2, x1 - x0), h: fontH * 1.22 });
       }
+      rawRects.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+      var lineRects = [];
+      rawRects.forEach(function (q) {
+        var last = null;
+        for (var k = lineRects.length - 1; k >= 0; k--) {
+          var cand = lineRects[k];
+          if (Math.abs((cand.y + cand.h / 2) - (q.y + q.h / 2)) < Math.max(3, Math.min(cand.h, q.h) * 0.45)) { last = cand; break; }
+        }
+        if (last && q.x <= last.x + last.w + Math.max(4, q.h * 0.3) && q.x + q.w >= last.x - 2) {
+          var right = Math.max(last.x + last.w, q.x + q.w);
+          var top = Math.min(last.y, q.y), bot = Math.max(last.y + last.h, q.y + q.h);
+          last.x = Math.min(last.x, q.x); last.w = right - last.x; last.y = top; last.h = bot - top;
+        } else lineRects.push({ x: q.x, y: q.y, w: q.w, h: q.h });
+      });
+      lineRects.forEach(function (q) {
+        rects.push({
+          l: Math.max(0, q.x / vp.width * 100), t: Math.max(0, q.y / vp.height * 100),
+          w: Math.min(100, q.w / vp.width * 100), h: Math.min(100, q.h / vp.height * 100),
+          kind: r.kind, id: r.id
+        });
+      });
     });
-    rawRects.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
-    var lineRects = [];
-    rawRects.forEach(function (r) {
-      var last = null;
-      for (var q = lineRects.length - 1; q >= 0; q--) {
-        var cand = lineRects[q];
-        if (Math.abs((cand.y + cand.h / 2) - (r.y + r.h / 2)) < Math.max(3, Math.min(cand.h, r.h) * 0.45)) { last = cand; break; }
-      }
-      if (last && r.x <= last.x + last.w + Math.max(4, r.h * 0.3) && r.x + r.w >= last.x - 2) {
-        var right = Math.max(last.x + last.w, r.x + r.w);
-        var top = Math.min(last.y, r.y), bot = Math.max(last.y + last.h, r.y + r.h);
-        last.x = Math.min(last.x, r.x); last.w = right - last.x; last.y = top; last.h = bot - top;
-      } else lineRects.push({ x: r.x, y: r.y, w: r.w, h: r.h });
-    });
-    var rects = lineRects.map(function (r) {
-      return {
-        l: Math.max(0, r.x / vp.width * 100), t: Math.max(0, r.y / vp.height * 100),
-        w: Math.min(100, r.w / vp.width * 100), h: Math.min(100, r.h / vp.height * 100)
-      };
-    });
-    var res = { rects: rects, hits: merged.length, w: Math.round(vp.width * 10) / 10, h: Math.round(vp.height * 10) / 10 };
+    var res = { rects: rects, hits: ranges.length, w: Math.round(vp.width * 10) / 10, h: Math.round(vp.height * 10) / 10 };
     pdf.hl[pageIdx] = res;
     return res;
+  }
+
+  function pvRectHtml(q) {
+    return '<i class="pv-hl-rect" role="button" data-jump-kind="' + q.kind + '" data-jump-id="' + q.id + '" style="left:' + q.l.toFixed(3) + '%;top:' + q.t.toFixed(3) + '%;width:' + q.w.toFixed(3) + '%;height:' + q.h.toFixed(3) + '%"></i>';
   }
 
   function buildReviewPreview() {
     var st = S.review, r = st.result, text = String(st.text || '').replace(/\r/g, '');
     if (!r || text.trim().length < 12) { st.preview = null; return; }
+    var lead = text.length - text.replace(/^\s+/, '').length;
     if (st.pdf && st.pdf.doc) {
-      var pv = { kind: 'pdf', pdf: st.pdf, pages: [], totalHits: 0 };
+      st.pdf.ranges = {}; st.pdf.hl = {};
+      var pv = { kind: 'pdf', pdf: st.pdf, pages: [], totalHits: 0, lead: lead };
       for (var i = 0; i < st.pdf.numPages; i++) {
-        var hl = pvPdfPageHighlights(st.pdf, i, r);
-        var rectsHtml = hl.rects.map(function (q) {
-          return '<i class="pv-hl-rect" style="left:' + q.l.toFixed(3) + '%;top:' + q.t.toFixed(3) + '%;width:' + q.w.toFixed(3) + '%;height:' + q.h.toFixed(3) + '%"></i>';
-        }).join('');
-        pv.pages.push({ num: i + 1, hits: hl.hits, w: hl.w, h: hl.h, rectsHtml: rectsHtml });
-        pv.totalHits += hl.hits;
+        var pg0 = st.pdf.pageProxies[i];
+        var vp = pg0 ? pg0.getViewport({ scale: PV_PDF_SCALE }) : { width: 595, height: 842 };
+        var rs = pvPdfPageRanges(st.pdf, i, r, lead);
+        pv.pages.push({ num: i + 1, hits: rs.length, w: Math.round(vp.width * 10) / 10, h: Math.round(vp.height * 10) / 10 });
+        pv.totalHits += rs.length;
       }
       st.preview = pv;
     } else {
-      var ranges = pvCollectTextRanges(text, r);
-      var sh = pvBuildSheets(text, ranges);
-      st.preview = { kind: 'sheet', pages: sh.pages, totalHits: sh.hits };
+      var ranges = pvCollectTextRanges(text, r, lead);
+      var sh = pvBuildSheetMeta(text, ranges);
+      st.preview = { kind: 'sheet', pages: sh.pages, totalHits: sh.hits, lead: lead, ranges: ranges };
     }
     st.pageIdx = 0;
   }
@@ -1909,22 +1996,35 @@
     return 0;
   }
 
-  function pvPageContent(pv, idx, canvasId) {
-    var pg = pv.pages[idx]; if (!pg) return '';
+  /* ── 세로 연속 스크롤 흐름: 쪽 껍데기는 모두 두고, 보이는 쪽만 내용을 그린다 ── */
+  function pvShellHtml(pv, i, inModal) {
+    var pg = pv.pages[i], prefix = inModal ? 'pvM' : 'pv';
+    var lab = '<div class="pv-pglabel"><span class="pv-pgnum">' + pg.num + '쪽</span>' + (pg.hits ? '<span class="pv-pghits">· 노란 표시 ' + pg.hits + '건</span>' : '') + '</div>';
+    var openAttr = inModal ? '' : ' data-pv-open="' + i + '" role="button" tabindex="0" aria-label="원문 크게 보기"';
+    var inner;
     if (pv.kind === 'pdf') {
-      return '<div class="pv-page" style="aspect-ratio:' + pg.w + ' / ' + pg.h + '"><canvas class="pv-canvas" id="' + canvasId + '" width="' + Math.round(pg.w) + '" height="' + Math.round(pg.h) + '"></canvas><div class="pv-ovl">' + (pg.rectsHtml || '') + '</div></div>';
+      inner = '<div class="pv-stage"' + openAttr + '><div class="pv-page" style="aspect-ratio:' + pg.w + ' / ' + pg.h + '"><canvas class="pv-canvas"></canvas><div class="pv-ovl"></div></div></div>';
+    } else {
+      inner = '<div class="pv-stage"' + openAttr + '><div class="pv-sheet-host"><div class="pv-sheet pv-sheet-ph" style="min-height:' + (pg.estH || 420) + 'px"><span>' + pg.num + '쪽</span></div></div></div>';
     }
-    return pg.html;
+    return '<section class="pv-pgwrap" id="' + prefix + 'Pg-' + i + '" data-pg="' + i + '">' + lab + inner + '</section>';
+  }
+
+  function pvAllShellsHtml(pv, inModal) {
+    var h = '';
+    for (var i = 0; i < pv.pages.length; i++) h += pvShellHtml(pv, i, inModal);
+    return h;
   }
 
   function previewHtml() {
     var pv = S.review.preview; if (!pv || !pv.pages.length) return '';
     var idx = Math.max(0, Math.min(pv.pages.length - 1, S.review.pageIdx | 0));
-    var pg = pv.pages[idx], n = pv.pages.length;
+    var n = pv.pages.length;
     var h = '<div class="card rv-preview" id="rvPreview">';
     h += '<div class="pvp-head"><span class="pvp-k">원문 미리보기</span>' +
       (pv.totalHits ? '<span class="pvp-badge"><i class="pvp-dot"></i>노란 표시 ' + pv.totalHits + '건</span>' : '<span class="pvp-badge off">표시할 문제 문장 없음</span>') + '</div>';
     if (pv.kind !== 'pdf') h += '<p class="pvp-note">한글·텍스트는 A4 문서로 표시 · PDF는 원본 페이지 그대로</p>';
+    h += '<p class="pvp-tip">위아래로 이어서 넘겨요 · <b>노란 표시</b>를 누르면 해당 진단으로 바로 이동</p>';
     var hitPages = [];
     pv.pages.forEach(function (p, i) { if (p.hits > 0) hitPages.push(i); });
     if (hitPages.length) {
@@ -1934,14 +2034,13 @@
         return '<button type="button" class="pvp-pill' + (i === idx ? ' on' : '') + '" data-pv-page="' + i + '" aria-pressed="' + (i === idx ? 'true' : 'false') + '">' + p.num + '쪽 <b>' + p.hits + '건</b></button>';
       }).join('') + (hitPages.length > show.length ? '<span class="pvp-morepill">+' + (hitPages.length - show.length) + '쪽 더</span>' : '') + '</div>';
     }
-    h += '<div class="pv-stage" data-pv-open="' + idx + '" role="button" tabindex="0" aria-label="원문 크게 보기">' + pvPageContent(pv, idx, 'pvCanvas') + '</div>';
-    h += '<div class="pvp-foot">';
-    if (n > 1) {
-      h += '<div class="pvp-pager"><button type="button" class="pvp-nav" data-pv-step="-1" aria-label="이전 쪽"' + (idx <= 0 ? ' disabled' : '') + '>‹</button><span class="pvp-pnum">' + (idx + 1) + ' / ' + n + '</span><button type="button" class="pvp-nav" data-pv-step="1" aria-label="다음 쪽"' + (idx >= n - 1 ? ' disabled' : '') + '>›</button></div>';
-    } else {
-      h += '<span class="pvp-pnum">' + (idx + 1) + ' / ' + n + '</span>';
+    if (n > PV_BATCH) {
+      h += '<div class="pvp-longbar"><span class="pvp-longinfo">전체 ' + n + '쪽 · 스크롤하는 쪽만 그려요</span>' +
+        (pv.kind === 'sheet' ? '<button type="button" class="pvp-longbtn" data-pv-all>전체 ' + n + '쪽 보기</button>' : '') + '</div>';
     }
-    h += '<span class="pvp-zoomhint">눌러서 크게 보기 ⤢</span></div>';
+    h += '<div class="pv-scroll" id="pvScroll" role="region" aria-label="원문 미리보기 세로 스크롤"><div class="pv-flow" id="pvFlow">' + pvAllShellsHtml(pv, false) + '</div></div>';
+    h += '<div class="pvp-foot"><span class="pvp-cur" aria-live="polite">' + (idx + 1) + '쪽 / 전체 ' + n + '쪽</span>' +
+      '<button type="button" class="pvp-zoomhint" data-pv-open-cur>눌러서 크게 보기 ⤢</button></div>';
     h += '</div>';
     return h;
   }
@@ -1966,12 +2065,276 @@
     } catch (e) { /* 렌더 실패는 조용히 무시(글자 추출·진단은 유지) */ }
   }
 
-  function pvAfterRender() {
-    var pv = S.review.preview; if (!pv || pv.kind !== 'pdf') return;
-    var c = D.getElementById('pvCanvas'); if (c) pvHydratePdfCanvas(c, pv.pdf, S.review.pageIdx);
+  function pvTeardownFlow(ctl) {
+    if (!ctl) return;
+    ctl.dead = true;
+    if (ctl.io) { try { ctl.io.disconnect(); } catch (e) {} ctl.io = null; }
+    if (ctl.raf) { try { cancelAnimationFrame(ctl.raf); } catch (e) {} ctl.raf = 0; }
   }
 
-  /* 줌 뷰어(라이트박스) */
+  function pvCreateFlow(mode) {
+    var pv = S.review.preview; if (!pv) return null;
+    var scroll = D.getElementById(mode === 'modal' ? 'pvModalScroll' : 'pvScroll');
+    var flow = D.getElementById(mode === 'modal' ? 'pvModalFlow' : 'pvFlow');
+    if (!scroll || !flow) return null;
+    var ctl = {
+      mode: mode, pv: pv, scroll: scroll, flow: flow, prefix: mode === 'modal' ? 'pvM' : 'pv',
+      zoom: mode === 'modal' ? (PV_ZOOMS[S.review.viewer.zoom] || 1) : 1,
+      io: null, raf: 0, dead: false, full: false, paused: false, cur: 0, baseW: 0
+    };
+    scroll.__pvCtl = ctl;
+    if (!scroll.__pvScrollBound) {
+      scroll.__pvScrollBound = true;
+      scroll.addEventListener('scroll', function () {
+        var c = scroll.__pvCtl;
+        if (c && c.mode === 'inline' && c.dead && S.review.preview) {
+          // 인라인 흐름이 다시 만들어지면 새 컨트롤러를 붙여 둔다
+          var live = PV_CTL.inline;
+          if (live && live.scroll === scroll && !live.dead) { scroll.__pvCtl = live; c = live; }
+        }
+        if (c && !c.dead) pvQueueSync(c);
+      }, { passive: true });
+    }
+    return ctl;
+  }
+
+  function pvPageTop(ctl, i) {
+    var wrap = D.getElementById(ctl.prefix + 'Pg-' + i); if (!wrap) return 0;
+    return ctl.flow.offsetTop + wrap.offsetTop;
+  }
+
+  function pvRenderPage(ctl, i, force) {
+    var pv = ctl.pv, pg = pv.pages[i]; if (!pg) return;
+    var wrap = D.getElementById(ctl.prefix + 'Pg-' + i); if (!wrap) return;
+    if (pv.kind === 'pdf') {
+      var ovl = wrap.querySelector('.pv-ovl');
+      if (ovl && ovl.getAttribute('data-filled') !== '1') {
+        var hl = pvPdfPageHighlights(pv.pdf, i, S.review.result, pv.lead || 0);
+        ovl.innerHTML = hl.rects.map(pvRectHtml).join('');
+        ovl.setAttribute('data-filled', '1');
+      }
+      var canvas = wrap.querySelector('canvas');
+      if (canvas && (force || wrap.getAttribute('data-rendered') !== '1')) {
+        wrap.setAttribute('data-rendered', '1');
+        pvHydratePdfCanvas(canvas, pv.pdf, i);
+      }
+      return;
+    }
+    if (wrap.getAttribute('data-rendered') === '1' && !force) return;
+    if (!pg.bodyHtml) pg.bodyHtml = pvSheetPageHtml(pg, pv.ranges);
+    var host = wrap.querySelector('.pv-sheet-host');
+    if (host) host.innerHTML = '<div class="pv-sheet"><div class="pv-sheet-in">' + pg.bodyHtml + '</div></div>';
+    wrap.setAttribute('data-rendered', '1');
+  }
+
+  function pvUnrenderPage(ctl, i) {
+    if (ctl.full) return;
+    var pv = ctl.pv, pg = pv.pages[i]; if (!pg) return;
+    var wrap = D.getElementById(ctl.prefix + 'Pg-' + i); if (!wrap) return;
+    if (wrap.getAttribute('data-rendered') !== '1') return;
+    if (pv.kind === 'pdf') {
+      var canvas = wrap.querySelector('canvas');
+      if (canvas) {
+        canvas.__pvToken = (canvas.__pvToken || 0) + 1;
+        try { canvas.width = 0; canvas.height = 0; } catch (e) {}
+      }
+      wrap.setAttribute('data-rendered', '0');
+      return;
+    }
+    var host = wrap.querySelector('.pv-sheet-host'); if (!host) return;
+    var h = host.offsetHeight || pg.estH || 420;
+    host.innerHTML = '<div class="pv-sheet pv-sheet-ph" style="min-height:' + Math.round(h) + 'px"><span>' + pg.num + '쪽</span></div>';
+    wrap.setAttribute('data-rendered', '0');
+  }
+
+  function pvObserve(ctl) {
+    if (ctl.io) { try { ctl.io.disconnect(); } catch (e) {} ctl.io = null; }
+    if (ctl.full) return;
+    if (typeof W.IntersectionObserver !== 'function') {
+      for (var k = 0; k < Math.min(6, ctl.pv.pages.length); k++) pvRenderPage(ctl, k);
+      return;
+    }
+    var io = new W.IntersectionObserver(function (entries) {
+      if (ctl.dead || ctl.paused) return;
+      entries.forEach(function (en) {
+        var i = +en.target.getAttribute('data-pg');
+        if (en.isIntersecting) pvRenderPage(ctl, i);
+        else pvUnrenderPage(ctl, i);
+      });
+    }, { root: ctl.scroll, rootMargin: PV_LAZY_MARGIN, threshold: 0 });
+    ctl.io = io;
+    var wraps = ctl.flow.children;
+    for (var i = 0; i < wraps.length; i++) io.observe(wraps[i]);
+  }
+
+  // 긴 문서(20쪽 초과)의 '전체 N쪽 보기' — 쪽을 조금씩 나눠 그려 화면이 멈추지 않게
+  function pvRenderAll(ctl) {
+    if (!ctl || ctl.full || ctl.filling) return;
+    ctl.filling = true;
+    var pv = ctl.pv, n = pv.pages.length, i = 0, done = 0;
+    if (ctl.io) { try { ctl.io.disconnect(); } catch (e) {} ctl.io = null; }
+    var btn = D.querySelector('#rvPreview [data-pv-all]');
+    function step() {
+      if (ctl.dead) return;
+      var end = Math.min(n, i + 6);
+      for (; i < end; i++) { pvRenderPage(ctl, i, true); done++; }
+      if (btn && i < n) btn.textContent = '전체 ' + n + '쪽 불러오는 중… ' + Math.round(i / n * 100) + '%';
+      if (i < n) setTimeout(step, 16);
+      else {
+        ctl.full = true; ctl.filling = false;
+        if (btn) { btn.textContent = '전체 ' + n + '쪽 펼침 ✓'; btn.disabled = true; btn.classList.add('done'); }
+      }
+    }
+    step();
+  }
+
+  function pvQueueSync(ctl) {
+    if (ctl.raf) return;
+    ctl.raf = requestAnimationFrame(function () { ctl.raf = 0; if (!ctl.dead) pvSyncCurrent(ctl); });
+  }
+
+  function pvCurrentIndex(ctl) {
+    var n = ctl.pv.pages.length, st = ctl.scroll.scrollTop;
+    // 화면 위에서 40% 지점을 지나간 마지막 쪽을 '지금 보는 쪽'으로 센다(마지막 쪽은 끝까지 스크롤해도 위로 못 올라오므로)
+    var y = st + Math.max(24, ctl.scroll.clientHeight * 0.4);
+    var idx = 0;
+    for (var i = 0; i < n; i++) {
+      if (pvPageTop(ctl, i) <= y + 1) idx = i; else break;
+    }
+    return idx;
+  }
+
+  function pvSyncCurrent(ctl) {
+    if (!ctl || ctl.dead) return;
+    var pv = ctl.pv, n = pv.pages.length, i = pvCurrentIndex(ctl);
+    ctl.cur = i;
+    if (ctl.mode === 'inline') {
+      S.review.pageIdx = i;
+      var cur = D.querySelector('#rvPreview .pvp-cur');
+      if (cur) cur.textContent = (i + 1) + '쪽 / 전체 ' + n + '쪽';
+      var pills = D.querySelectorAll('#rvPreview .pvp-pill');
+      Array.prototype.forEach.call(pills, function (b) {
+        var on = (+b.getAttribute('data-pv-page')) === i;
+        b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    } else {
+      var v = S.review.viewer; if (v) v.idx = i;
+      var mc = D.querySelector('#pvModal .pv-mcount'); if (mc) mc.textContent = (i + 1) + ' / ' + n;
+      var mb = D.querySelector('#pvModal .pv-mbadge');
+      if (mb) {
+        var hits = pv.pages[i].hits || 0;
+        mb.hidden = !hits;
+        mb.innerHTML = '<i class="pvp-dot"></i>노란 표시 ' + hits + '건';
+      }
+    }
+  }
+
+  function pvScrollToPage(ctl, i, smooth) {
+    if (!ctl || ctl.dead) return;
+    var pv = ctl.pv, n = pv.pages.length;
+    i = Math.max(0, Math.min(n - 1, i | 0));
+    pvRenderPage(ctl, i, true);
+    if (i > 0) pvRenderPage(ctl, i - 1);
+    if (i + 1 < n) pvRenderPage(ctl, i + 1);
+    var y = Math.max(0, pvPageTop(ctl, i));
+    if (smooth && ctl.scroll.scrollTo) {
+      try { ctl.scroll.scrollTo({ top: y, behavior: 'smooth' }); } catch (e) { ctl.scroll.scrollTop = y; }
+    } else ctl.scroll.scrollTop = y;
+    ctl.cur = i;
+    pvSyncCurrent(ctl);
+  }
+
+  function pvMountInline() {
+    if (PV_CTL.inline) { pvTeardownFlow(PV_CTL.inline); PV_CTL.inline = null; }
+    var pv = S.review.preview; if (!pv || !D.getElementById('rvPreview')) return;
+    var ctl = pvCreateFlow('inline'); if (!ctl) return;
+    PV_CTL.inline = ctl;
+    var target = Math.max(0, Math.min(pv.pages.length - 1, S.review.pageIdx | 0));
+    // 처음 보일 때는 지금 문제 쪽 주변을 바로 그리고, 나머지는 스크롤에 맞춰 그린다
+    pvRenderPage(ctl, target, true);
+    if (target > 0) pvRenderPage(ctl, target - 1, true);
+    if (target + 1 < pv.pages.length) pvRenderPage(ctl, target + 1, true);
+    if (pv.kind === 'sheet' && pv.pages.length <= PV_BATCH) {
+      ctl.full = true;
+      for (var i = 0; i < pv.pages.length; i++) pvRenderPage(ctl, i, true);
+    } else {
+      pvObserve(ctl);
+    }
+    ctl.scroll.scrollTop = Math.max(0, pvPageTop(ctl, target));
+    ctl.cur = target;
+    pvSyncCurrent(ctl);
+  }
+
+  function pvAfterRender() {
+    if (!S.review.preview || !D.getElementById('rvPreview')) {
+      if (PV_CTL.inline) { pvTeardownFlow(PV_CTL.inline); PV_CTL.inline = null; }
+      return;
+    }
+    pvMountInline();
+  }
+
+  /* ── 노란 하이라이트 → 진단 카드/맞춤법 점검 행으로 바로 이동 ── */
+  function pvPulse(el, delay) {
+    if (!el) return;
+    if (el.__jumpT1) clearTimeout(el.__jumpT1);
+    if (el.__jumpT2) clearTimeout(el.__jumpT2);
+    el.classList.remove('jump-focus');
+    void el.offsetWidth;
+    function go() {
+      el.classList.add('jump-focus');
+      el.__jumpT2 = setTimeout(function () { el.classList.remove('jump-focus'); }, 2100);
+    }
+    if (delay) el.__jumpT1 = setTimeout(go, delay); else go();
+  }
+
+  function pvScrollToEl(el, offset, cb) {
+    var y = el.getBoundingClientRect().top + (W.scrollY || W.pageYOffset || 0) - offset;
+    try { W.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } catch (e) { W.scrollTo(0, Math.max(0, y)); }
+    if (cb) setTimeout(cb, 420);
+  }
+
+  function pvSetFindingOpen(idx, op) {
+    var card = D.querySelector('.rv-find[data-find="' + idx + '"]'); if (!card) return;
+    card.classList.toggle('open', !!op);
+    Array.prototype.forEach.call(D.querySelectorAll('[data-find-toggle="' + idx + '"]'), function (b) {
+      b.setAttribute('aria-expanded', op ? 'true' : 'false');
+      if (b.classList.contains('rvf-more')) b.innerHTML = (op ? '법리 접기' : '근거·법리 보기') + FOLD_CHEV;
+    });
+  }
+
+  function pvJumpTo(kind, id) {
+    var r = S.review.result; if (!r) return;
+    if (kind === 'finding') {
+      var idx = +id, card = D.querySelector('.rv-find[data-find="' + idx + '"]');
+      if (!card) return;
+      pvSetFindingOpen(idx, true);
+      pvScrollToEl(card, 72, function () { pvPulse(card, 40); });
+      return;
+    }
+    if (kind === 'proof') {
+      var pi = +id, p = r.proof;
+      if (!p || !p.issues || !p.issues[pi]) return;
+      var x = p.issues[pi];
+      if (!pfMatchFilter(x.cat, S.review.pfFilter || 'all')) {
+        S.review.pfFilter = 'all';
+        renderReview();
+      }
+      var row = D.getElementById('pfRow-' + pi);
+      if (!row) return;
+      pvScrollToEl(row, 96, function () {
+        var rr = D.getElementById('pfRow-' + pi); if (rr) pvPulse(rr, 40);
+      });
+    }
+  }
+
+  function pvHandleJump(kind, id) {
+    var wasViewer = !!S.review.viewer;
+    if (wasViewer) pvCloseViewer();
+    if (wasViewer) setTimeout(function () { pvJumpTo(kind, id); }, 70);
+    else pvJumpTo(kind, id);
+  }
+
+  /* ── 줌 뷰어(라이트박스) : 세로 연속 쪽 + 확대/축소 ── */
   function pvOpenViewer(idx) {
     var pv = S.review.preview; if (!pv || !pv.pages.length) return;
     S.review.viewer = { idx: Math.max(0, Math.min(pv.pages.length - 1, idx | 0)), zoom: 0 };
@@ -1979,20 +2342,37 @@
     pvRenderViewer();
     m.hidden = false;
     D.documentElement.classList.add('pv-viewer-open');
+    // 뒤의 인라인 미리보기는 잠시 쉬게 함(같은 PDF 쪽을 두 번 그리지 않도록)
+    var ic = PV_CTL.inline;
+    if (ic && !ic.dead) {
+      ic.paused = true;
+      if (ic.io) { try { ic.io.disconnect(); } catch (e) {} ic.io = null; }
+    }
+    pvMountModal();
   }
+
   function pvCloseViewer() {
     S.review.viewer = null;
+    if (PV_CTL.modal) { pvTeardownFlow(PV_CTL.modal); PV_CTL.modal = null; }
     var m = D.getElementById('pvModal');
     if (m) { m.hidden = true; m.innerHTML = ''; }
     D.documentElement.classList.remove('pv-viewer-open');
+    var ic = PV_CTL.inline;
+    if (ic && !ic.dead) {
+      ic.paused = false;
+      pvObserve(ic);
+      pvRenderPage(ic, ic.cur || 0);
+    }
   }
+
   function pvRenderViewer() {
     var v = S.review.viewer, pv = S.review.preview; if (!v || !pv) return;
     var m = D.getElementById('pvModal'); if (!m) return;
-    var pg = pv.pages[v.idx], n = pv.pages.length, z = PV_ZOOMS[v.zoom] || 1;
+    var n = pv.pages.length, z = PV_ZOOMS[v.zoom] || 1;
+    var pg = pv.pages[Math.max(0, Math.min(n - 1, v.idx | 0))];
     var h = '<div class="pv-modal-bar">' +
       '<span class="pv-mcount">' + (v.idx + 1) + ' / ' + n + '</span>' +
-      '<span class="pv-mbadge"><i class="pvp-dot"></i>노란 표시 ' + pg.hits + '건</span>' +
+      '<span class="pv-mbadge"' + (pg.hits ? '' : ' hidden') + '><i class="pvp-dot"></i>노란 표시 ' + pg.hits + '건</span>' +
       '<span class="pv-mspacer"></span>' +
       '<button type="button" class="pv-mbtn" data-pv-zoom="-1" aria-label="축소"' + (v.zoom <= 0 ? ' disabled' : '') + '>−</button>' +
       '<span class="pv-zval" aria-live="polite">' + Math.round(z * 100) + '%</span>' +
@@ -2000,48 +2380,72 @@
       '<button type="button" class="pv-mbtn pv-x" data-pv-close aria-label="닫기">×</button>' +
       '</div>' +
       '<div class="pv-modal-scroll" id="pvModalScroll">' +
-        '<div class="pv-modal-stage" id="pvModalStage"><div class="pv-modal-inner" id="pvModalInner">' + pvPageContent(pv, v.idx, 'pvCanvasM') + '</div></div>' +
-      '</div>' +
-      (n > 1 ? '<div class="pv-arrows"><button type="button" class="pv-abtn" data-pv-nav="-1"' + (v.idx <= 0 ? ' disabled' : '') + '>‹ 이전 쪽</button><button type="button" class="pv-abtn" data-pv-nav="1"' + (v.idx >= n - 1 ? ' disabled' : '') + '>다음 쪽 ›</button></div>' : '');
+        '<div class="pv-modal-flow" id="pvModalFlow">' + pvAllShellsHtml(pv, true) + '</div>' +
+      '</div>';
     m.innerHTML = h;
-    pvViewerLayout();
-    if (pv.kind === 'pdf') pvHydratePdfCanvas(D.getElementById('pvCanvasM'), pv.pdf, v.idx).then(function () { if (S.review.viewer) pvViewerLayout(); });
   }
-  function pvViewerLayout() {
-    var v = S.review.viewer; if (!v) return;
-    var scroll = D.getElementById('pvModalScroll'), stage = D.getElementById('pvModalStage'), inner = D.getElementById('pvModalInner');
-    if (!scroll || !stage || !inner) return;
-    var z = PV_ZOOMS[v.zoom] || 1;
-    var baseW = Math.max(240, scroll.clientWidth - 24);
-    inner.style.width = baseW + 'px';
-    inner.style.transform = 'scale(' + z + ')';
-    stage.style.width = Math.round(baseW * z) + 'px';
-    stage.style.height = Math.round(inner.offsetHeight * z) + 'px';
+
+  function pvApplyModalWidth(ctl) {
+    if (!ctl) return;
+    var baseW = Math.max(220, ctl.scroll.clientWidth - 24);
+    ctl.baseW = baseW;
+    ctl.flow.style.width = Math.round(baseW * ctl.zoom) + 'px';
   }
+
+  function pvMountModal() {
+    var pv = S.review.preview, v = S.review.viewer; if (!pv || !v) return;
+    if (PV_CTL.modal) { pvTeardownFlow(PV_CTL.modal); PV_CTL.modal = null; }
+    var ctl = pvCreateFlow('modal'); if (!ctl) return;
+    PV_CTL.modal = ctl;
+    pvApplyModalWidth(ctl);
+    var target = Math.max(0, Math.min(pv.pages.length - 1, v.idx | 0));
+    pvRenderPage(ctl, target, true);
+    if (target > 0) pvRenderPage(ctl, target - 1, true);
+    if (target + 1 < pv.pages.length) pvRenderPage(ctl, target + 1, true);
+    if (pv.kind === 'sheet' && pv.pages.length <= PV_BATCH) {
+      ctl.full = true;
+      for (var i = 0; i < pv.pages.length; i++) pvRenderPage(ctl, i, true);
+    } else {
+      pvObserve(ctl);
+    }
+    ctl.scroll.scrollTop = Math.max(0, pvPageTop(ctl, target));
+    ctl.cur = target;
+    pvSyncCurrent(ctl);
+  }
+
+  function pvLayoutViewer() {
+    var ctl = PV_CTL.modal; if (!ctl || ctl.dead) return;
+    var cur = ctl.cur || 0;
+    pvApplyModalWidth(ctl);
+    ctl.scroll.scrollTop = Math.max(0, pvPageTop(ctl, cur));
+    pvSyncCurrent(ctl);
+  }
+
   function pvSetZoom(dir) {
-    var v = S.review.viewer; if (!v) return;
+    var v = S.review.viewer, ctl = PV_CTL.modal; if (!v) return;
     var nz = Math.max(0, Math.min(PV_ZOOMS.length - 1, v.zoom + dir));
     if (nz === v.zoom) return;
-    var scroll = D.getElementById('pvModalScroll');
     var oldZ = PV_ZOOMS[v.zoom], newZ = PV_ZOOMS[nz];
-    var centerX = oldZ > 1 && scroll ? (scroll.scrollLeft + scroll.clientWidth / 2) : (scroll ? scroll.clientWidth / 2 : 0);
+    var scroll = D.getElementById('pvModalScroll');
+    var curIdx = ctl ? (ctl.cur || 0) : (v.idx || 0);
+    var centerX = (oldZ > 1 && scroll) ? (scroll.scrollLeft + scroll.clientWidth / 2) : (scroll ? scroll.clientWidth / 2 : 0);
     v.zoom = nz;
-    pvViewerLayout();
+    if (ctl) { ctl.zoom = newZ; pvApplyModalWidth(ctl); }
     var zv = D.querySelector('#pvModal .pv-zval'); if (zv) zv.textContent = Math.round(newZ * 100) + '%';
     var minus = D.querySelector('#pvModal [data-pv-zoom="-1"]'), plus = D.querySelector('#pvModal [data-pv-zoom="1"]');
     if (minus) minus.disabled = nz <= 0;
     if (plus) plus.disabled = nz >= PV_ZOOMS.length - 1;
-    if (scroll) scroll.scrollLeft = Math.max(0, centerX * (newZ / oldZ) - scroll.clientWidth / 2);
-  }
-  function pvViewerGo(delta) {
-    var v = S.review.viewer, pv = S.review.preview; if (!v || !pv) return;
-    var ni = Math.max(0, Math.min(pv.pages.length - 1, v.idx + delta));
-    if (ni === v.idx) return;
-    v.idx = ni;
-    pvRenderViewer();
-    var sc = D.getElementById('pvModalScroll'); if (sc) { sc.scrollTop = 0; sc.scrollLeft = 0; }
+    if (scroll) {
+      scroll.scrollLeft = Math.max(0, centerX * (newZ / oldZ) - scroll.clientWidth / 2);
+      if (ctl) scroll.scrollTop = Math.max(0, pvPageTop(ctl, curIdx));
+    }
+    if (ctl) pvSyncCurrent(ctl);
   }
 
+  function pvViewerGo(delta) {
+    var ctl = PV_CTL.modal; if (!ctl) return;
+    pvScrollToPage(ctl, (ctl.cur || 0) + delta, true);
+  }
   /* ── 회의 검토 화면 ───────────────────────────── */
   function renderReview() {
     var body = D.getElementById('reviewBody'); if (!body || !DATA) return;
@@ -2086,7 +2490,7 @@
           arr(f.bylaw).forEach(function (b) { var it = BY['b' + b]; if (it) refBtns += '<button type="button" class="refchip" data-doc="' + esc(it.key) + '">관리규약 ' + esc(prettyNo(b)) + '</button>'; });
           arr(f.law).forEach(function (k) { var it = BY[k]; if (it) refBtns += '<button type="button" class="refchip" data-doc="' + esc(it.key) + '">' + esc(DOCS[it.p].short + ' ' + docNoText(it)) + '</button>'; });
           var precs = arr(f.precedents).map(function (pid) { return PREC_BY_ID[pid]; }).filter(Boolean);
-          h += '<article class="card rv-find" data-find="' + idx + '">' +
+          h += '<article class="card rv-find" id="rvFind-' + idx + '" data-find="' + idx + '">' +
             '<div class="rvf-top"><span class="vbadge v-' + v + '">' + esc(f.verdict) + '</span><span class="rvf-n">' + (idx + 1) + '</span><button type="button" class="rvf-more" data-find-toggle="' + idx + '" aria-expanded="false">근거·법리 보기' + FOLD_CHEV + '</button></div>' +
             '<h3 class="rvf-title">' + esc(f.title) + '</h3>' +
             '<div class="rvf-excerpt"><span class="rvf-ex-k">자료 문장</span><p>' + esc(f.excerpt).replace(/⟦/g, '<mark>').replace(/⟧/g, '</mark>') + '</p></div>' +
@@ -2611,15 +3015,13 @@
         if (S.review.showInput) { var rta = D.getElementById('reviewText'); if (rta) { try { rta.focus(); } catch (e) {} } }
         return;
       }
-      if ((el = t.closest('[data-pv-open]'))) { pvOpenViewer(+el.getAttribute('data-pv-open')); return; }
-      if ((el = t.closest('[data-pv-page]'))) { S.review.pageIdx = +el.getAttribute('data-pv-page') || 0; refreshReviewPreview(); return; }
-      if ((el = t.closest('[data-pv-step]'))) {
-        var pvs = S.review.preview; if (!pvs) return;
-        var ni = Math.max(0, Math.min(pvs.pages.length - 1, (S.review.pageIdx | 0) + (+el.getAttribute('data-pv-step') || 0)));
-        S.review.pageIdx = ni; refreshReviewPreview(); return;
-      }
+      // 노란 하이라이트를 누르면 줌 뷰어를 열지 않고 바로 해당 진단 카드/맞춤법 점검 행으로 이동
+      if ((el = t.closest('[data-jump-kind]'))) { e.preventDefault(); e.stopPropagation(); pvHandleJump(el.getAttribute('data-jump-kind'), el.getAttribute('data-jump-id')); return; }
+      if ((el = t.closest('[data-pv-open-cur]'))) { if (!S.review.viewer) pvOpenViewer(S.review.pageIdx | 0); return; }
+      if ((el = t.closest('[data-pv-open]'))) { if (!S.review.viewer) pvOpenViewer(+el.getAttribute('data-pv-open')); return; }
+      if ((el = t.closest('[data-pv-page]'))) { if (PV_CTL.inline) pvScrollToPage(PV_CTL.inline, +el.getAttribute('data-pv-page') || 0, true); return; }
+      if ((el = t.closest('[data-pv-all]'))) { if (PV_CTL.inline) pvRenderAll(PV_CTL.inline); return; }
       if ((el = t.closest('[data-pv-close]'))) { pvCloseViewer(); return; }
-      if ((el = t.closest('[data-pv-nav]'))) { pvViewerGo(+el.getAttribute('data-pv-nav') || 0); return; }
       if ((el = t.closest('[data-pv-zoom]'))) { pvSetZoom(+el.getAttribute('data-pv-zoom') || 0); return; }
       if (t.id === 'pvModal' || t.id === 'pvModalScroll') { pvCloseViewer(); return; }
       if ((el = t.closest('[data-pf-filter]'))) { S.review.pfFilter = el.getAttribute('data-pf-filter') || 'all'; renderReview(); var pfs = D.getElementById('pfSection'); if (pfs) pfs.scrollIntoView({ block: 'start' }); return; }
@@ -2660,14 +3062,15 @@
     D.addEventListener('keydown', function (e) {
       if (S.review.viewer) {
         if (e.key === 'Escape') { e.preventDefault(); pvCloseViewer(); return; }
-        if (e.key === 'ArrowLeft') { pvViewerGo(-1); return; }
-        if (e.key === 'ArrowRight') { pvViewerGo(1); return; }
+        var vsc = D.getElementById('pvModalScroll');
+        if (vsc && (e.key === 'ArrowDown' || e.key === 'PageDown')) { e.preventDefault(); try { vsc.scrollBy({ top: Math.round(vsc.clientHeight * 0.85), behavior: 'smooth' }); } catch (er) { vsc.scrollTop += vsc.clientHeight * 0.85; } return; }
+        if (vsc && (e.key === 'ArrowUp' || e.key === 'PageUp')) { e.preventDefault(); try { vsc.scrollBy({ top: -Math.round(vsc.clientHeight * 0.85), behavior: 'smooth' }); } catch (er) { vsc.scrollTop -= vsc.clientHeight * 0.85; } return; }
       }
       if (e.key === 'Escape') { closeJumpSheet(); closeInstallSheet(); return; }
-      if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && (e.target.classList.contains('rvf-sum') || e.target.getAttribute('data-pv-open') != null)) { e.preventDefault(); e.target.click(); }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && (e.target.classList.contains('rvf-sum') || e.target.classList.contains('pv-hl') || e.target.getAttribute('data-pv-open') != null)) { e.preventDefault(); e.target.click(); }
     });
     W.addEventListener('scroll', function () { syncTopDoc(); }, { passive: true });
-    W.addEventListener('resize', function () { if (S.review.viewer) { try { pvViewerLayout(); } catch (e) {} } });
+    W.addEventListener('resize', function () { if (S.review.viewer) { try { pvLayoutViewer(); } catch (e) {} } });
     W.addEventListener('popstate', function (ev) { if (DATA) applyState(ev.state); });
     W.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
     W.addEventListener('appinstalled', function () { installEvt = null; toast('앱을 설치했어요'); syncInstallUI(); });
